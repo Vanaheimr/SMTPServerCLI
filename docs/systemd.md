@@ -26,6 +26,11 @@ The commands below are for that Linux machine.
   into `/var/lib/smtpservercli/first-start.txt` instead (step 5).
 * **No prompt.** systemd gives the server no terminal. Its command line is
   served over SSH, on 127.0.0.1 port 22525 by default, for accounts with a key.
+* **Ready when it is.** The unit is `Type=notify`: the server tells systemd
+  `READY=1` once its ports are bound and its queue runs, not merely once the
+  process started. Until then `systemctl start` waits, and so do units ordered
+  after this one. `systemctl status` shows its status line,
+  `Accepting mail on port 25`.
 * **Stopping.** `systemctl stop` sends SIGTERM. The server stops accepting,
   lets the sessions end and exits with 0.
 
@@ -188,7 +193,9 @@ sudo systemctl start smtpservercli.service
 What the server keeps in `/var/lib/smtpservercli` stays across updates. With
 the socket unit, the SMTP ports stay bound during the update.
 
-If the switches changed, write the units again, as in steps 3 and 4. Then run
+If the switches changed, write the units again, as in steps 3 and 4. A
+service unit written before the server said `READY=1` has `Type=simple`; it
+still works, but write it again for `Type=notify`. Then run
 `sudo systemctl daemon-reload`.
 
 
@@ -219,6 +226,10 @@ The server does not use libsystemd. It reads what sd_listen_fds(3) reads:
   `SMTPServerConfig.InheritedMtaSockets`, `InheritedSubmissionSockets` and
   `InheritedImplicitTlsSockets` take the place of binding a port, and
   `Stop()` leaves them open for the next start.
+* [SystemdService](../SMTPServerCLI/Systemd/SystemdService.cs) does what
+  sd_notify(3) does: one datagram to `NOTIFY_SOCKET` - a path, or `@` and the
+  name of an abstract socket - with `READY=1` and a `STATUS=` once the server
+  has started, and `STOPPING=1` when it stops.
 * [SystemdUnit](../SMTPServerCLI/Systemd/SystemdUnit.cs) writes the units for
   `--systemd-unit` and `--systemd-socket`.
 

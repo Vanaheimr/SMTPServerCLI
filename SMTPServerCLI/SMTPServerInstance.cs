@@ -430,6 +430,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             #endregion
 
+            #region Ready - for systemd, with Type=notify
+
+            // The ports are bound, the queue runs: what comes after this
+            // service, and "systemctl start", may go on now.
+            (Settings.Service ?? SystemdService.Current).Notify("READY=1", $"STATUS=Accepting mail on port {Settings.Port}");
+
+            #endregion
+
         }
 
         #endregion
@@ -628,6 +636,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// </summary>
         public async ValueTask DisposeAsync()
         {
+
+            // systemd waits for the stop, rather than taking this for a crash.
+            (Settings.Service ?? SystemdService.Current).Notify("STOPPING=1");
 
             await stopping.CancelAsync();
 

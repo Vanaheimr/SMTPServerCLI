@@ -105,7 +105,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
             yield return  "After=network-online.target";
             yield return  "";
             yield return  "[Service]";
-            yield return  "Type=simple";
+            yield return  "# Ready once its ports are bound - it says so (READY=1) - not once started.";
+            yield return  "Type=notify";
+            yield return  "NotifyAccess=main";
             yield return $"ExecStart={String.Join(" ", (Program ?? ThisProgram()).Concat(arguments).Select(Quote))}";
             yield return $"WorkingDirectory={StateDirectory}";
             yield return $"StateDirectory={Name}";

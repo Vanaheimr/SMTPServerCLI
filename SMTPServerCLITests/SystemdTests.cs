@@ -260,6 +260,86 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         }
 
+        #region Type=notify
+
+        [TestCase("/run/systemd/notify",  "/run/systemd/notify")]
+        [TestCase("@/org/systemd/notify", "@/org/systemd/notify")]
+        [TestCase("vsock:2:1234",         null)]
+        [TestCase("relative/notify",      null)]
+        [TestCase(null,                   null)]
+        public void TheNotifySocketIsAPathOrAnAbstractName(String? NotifySocket, String? Expected)
+        {
+
+            var service = SystemdService.Of(name => name switch {
+                                                        "INVOCATION_ID"  => "abc123",
+                                                        "NOTIFY_SOCKET"  => NotifySocket,
+                                                        _                => null
+                                                    },
+                                            true);
+
+            Assert.That(service.NotifySocket, Is.EqualTo(Expected));
+
+        }
+
+        [Test]
+        public void WithoutASocketNothingIsTold()
+        {
+            Assert.Multiple(() => {
+                Assert.That(SystemdService.None.Notify("READY=1"),                                    Is.False);
+                Assert.That(new SystemdService(true, null, null).Notify("READY=1"),                   Is.False);
+                Assert.That(new SystemdService(true, null, "/no/such/notify/socket").Notify("READY=1"), Is.False, "a socket that is gone is no error");
+            });
+        }
+
+        /// <summary>
+        /// With Type=notify, systemd takes the service for started once it says
+        /// READY=1 - after its ports are bound - and for stopping once it says
+        /// STOPPING=1, rather than for crashed.
+        /// </summary>
+        [Test]
+        [CancelAfter(60_000)]
+        public async Task TheServerSaysItIsReady_OnceItsPortsAreBound_AndThatItStops(CancellationToken CancellationToken)
+        {
+
+            // Windows has AF_UNIX for streams alone; systemd is Linux's.
+            Assume.That(OperatingSystem.IsWindows(), Is.False);
+
+            var path = Path.Combine(directory, "notify");
+
+            Directory.CreateDirectory(directory);
+
+            using var systemd = new Socket(AddressFamily.Unix, SocketType.Dgram, ProtocolType.Unspecified);
+            systemd.Bind(new UnixDomainSocketEndPoint(path));
+
+            var told   = new List<String>();
+            var buffer = new Byte[4096];
+
+            async Task<String> Heard()
+                => Encoding.UTF8.GetString(buffer, 0, await systemd.ReceiveAsync(buffer, SocketFlags.None, CancellationToken));
+
+            var server = await FirstStartUnder(new SystemdService(true, Directory.CreateDirectory(Path.Combine(directory, "state")).FullName, path));
+
+            var ready  = await Heard();
+            var port   = server.MtaEndPoints.First().Port;
+
+            // Ready means: the MTA port answers.
+            using (var client = new TcpClient())
+                await client.ConnectAsync(System.Net.IPAddress.Loopback, port, CancellationToken);
+
+            await server.DisposeAsync();
+
+            var stopping = await Heard();
+
+            Assert.Multiple(() => {
+                Assert.That(ready.Split('\n'),     Does.Contain("READY=1"));
+                Assert.That(ready,                 Does.Contain("STATUS=Accepting mail on port"));
+                Assert.That(stopping,              Is.EqualTo("STOPPING=1\n"));
+            });
+
+        }
+
+        #endregion
+
         private async Task<SMTPServerInstance> FirstStartUnder(SystemdService Service)
         {
 

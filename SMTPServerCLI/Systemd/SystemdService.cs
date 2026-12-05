@@ -15,6 +15,13 @@
  * limitations under the License.
  */
 
+#region Usings
+
+using System.Net.Sockets;
+using System.Text;
+
+#endregion
+
 namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
 {
 
@@ -46,6 +53,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
         /// <summary>The directory StateDirectory= made for the service (STATE_DIRECTORY, the first where there are several); null without one.</summary>
         public String?                StateDirectory  { get; }
 
+        /// <summary>
+        /// Where systemd waits to hear that the service is ready, or stopping - NOTIFY_SOCKET, set
+        /// for Type=notify: a path, or "@" and the name of an abstract socket. Null without one.
+        /// </summary>
+        public String?                NotifySocket    { get; }
+
         #endregion
 
         #region Constructor(s)
@@ -55,11 +68,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
         /// </summary>
         /// <param name="IsService">Whether systemd started this process.</param>
         /// <param name="StateDirectory">The service's state directory.</param>
+        /// <param name="NotifySocket">Where systemd waits for the service's word that it is ready.</param>
         public SystemdService(Boolean  IsService,
-                              String?  StateDirectory)
+                              String?  StateDirectory,
+                              String?  NotifySocket = null)
         {
             this.IsService       = IsService;
             this.StateDirectory  = IsService ? StateDirectory : null;
+            this.NotifySocket    = IsService && NotifySocket is ['/', ..] or ['@', ..] ? NotifySocket : null;
         }
 
         #endregion
@@ -82,7 +98,47 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
             // "Multiple directories may be specified, separated by colons."
             var stateDirectory = Variable("STATE_DIRECTORY")?.Split(':', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
 
-            return new SystemdService(true, stateDirectory);
+            return new SystemdService(true, stateDirectory, Variable("NOTIFY_SOCKET"));
+
+        }
+
+        #endregion
+
+
+        #region Notify(Assignments)
+
+        /// <summary>
+        /// Tell systemd how the service is - sd_notify(3), without libsystemd: one datagram to
+        /// <see cref="NotifySocket"/>, its assignments a line each - "READY=1", "STOPPING=1",
+        /// "STATUS=...". With Type=notify, systemd holds the units that come after this one, and
+        /// "systemctl start", until READY=1 arrives: until the ports are bound, not merely the
+        /// process started. Nothing without a socket; a socket that is gone is no error - it is
+        /// systemd's to know, not the server's.
+        /// </summary>
+        /// <param name="Assignments">What to tell, e.g. "READY=1".</param>
+        /// <returns>Whether it was told.</returns>
+        public Boolean Notify(params String[] Assignments)
+        {
+
+            if (NotifySocket is null || Assignments.Length == 0)
+                return false;
+
+            try
+            {
+
+                using var socket = new Socket(AddressFamily.Unix, SocketType.Dgram, ProtocolType.Unspecified);
+
+                // "@" stands for the NUL an abstract socket's name begins with.
+                socket.SendTo(Encoding.UTF8.GetBytes(String.Join("\n", Assignments) + "\n"),
+                              new UnixDomainSocketEndPoint(NotifySocket[0] == '@' ? "\0" + NotifySocket[1..] : NotifySocket));
+
+                return true;
+
+            }
+            catch (Exception e) when (e is SocketException or IOException or ArgumentException or PlatformNotSupportedException)
+            {
+                return false;
+            }
 
         }
 
