@@ -293,6 +293,12 @@ SIGTERM stops the server with exit code 0. A second start runs under
 `systemd-socket-activate`, which hands over the ports the way a `.socket` unit
 does: every SMTP port has to greet from the socket it was handed.
 
+CI tests Hermod and Styx at the commits this repository pins. A
+[nightly run](../.github/workflows/nightly.yml) builds and tests against the
+newest commit of their `master` instead, so that an API that changed under the
+server shows up the night it changed. It commits nothing; its summary says how
+far each library is ahead of its pin.
+
 ## Status
 
 This is an RFC-conformant reference implementation, **not** a hardened

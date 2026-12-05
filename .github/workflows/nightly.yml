@@ -1,0 +1,81 @@
+name: Nightly against the newest Hermod and Styx
+
+# CI asks whether the server works with the Hermod and Styx this repository
+# pins. This asks whether it still works with what they are about to become:
+# their master, every night. A red run here is an API that changed under the
+# server - a renamed type, a port that became an IPPort - found the night it
+# happened, not on the day somebody advances the submodules.
+#
+# Nothing is committed: the gitlinks stay where they are. A green run says
+# that advancing them is a matter of 'git submodule update --remote'.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            leg: windows-latest
+          - os: ubuntu-latest
+            container: debian:13
+            leg: debian-13-container
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+
+      - name: Allow long paths (Windows)
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      - name: Install prerequisites (Debian container)
+        if: runner.os == 'Linux'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata && git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # The only difference to CI: the libraries at the newest commit of their
+      # master, not at the gitlinks.
+      - name: Hermod and Styx at their newest master
+        shell: bash
+        run: |
+          set -eu
+          for library in Hermod Styx; do
+              pinned="$(git -C libs/$library rev-parse --short=8 HEAD)"
+              git -C libs/$library fetch --quiet origin master
+              git -C libs/$library checkout --quiet --detach FETCH_HEAD
+              newest="$(git -C libs/$library rev-parse --short=8 HEAD)"
+              behind="$(git -C libs/$library rev-list --count $pinned..HEAD)"
+              echo "$library: pinned $pinned, newest $newest ($behind commits ahead)"
+              echo "- **$library**: pinned \`$pinned\`, tested \`$newest\` ($behind commits ahead)" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Build
+        run: dotnet build SMTPServerCLI.slnx --configuration Release
+
+      - name: Test
+        timeout-minutes: 10
+        run: dotnet test SMTPServerCLITests/SMTPServerCLITests.csproj --configuration Release --no-build --logger "console;verbosity=normal" --logger "trx;LogFileName=${{ matrix.leg }}.trx" --results-directory artifacts
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-test-results-${{ matrix.leg }}
+          path: artifacts/*.trx
