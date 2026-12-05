@@ -49,6 +49,13 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// <summary>Implicit-TLS submission port (TLS from the first byte). Production: 465. Only bound when a certificate exists.</summary>
         public const UInt16    ImplicitTlsPort        = 2465;
 
+        /// <summary>
+        /// The addresses every one of these ports is bound on. "0.0.0.0" is every IPv4 address and "::"
+        /// every IPv6 address - IPv6 only, so the two can be listed side by side; "127.0.0.1" keeps the
+        /// server to this host. An MX whose name has an AAAA record should answer on IPv6 too.
+        /// </summary>
+        public static readonly String[]  ListenAddresses = [ "0.0.0.0" ];
+
         #endregion
 
         #region The command line over SSH

@@ -143,7 +143,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                     ServerSettings  Settings)
         {
 
-            List<String>? localDomains = null;
+            List<String>?                      localDomains     = null;
+            List<System.Net.IPAddress>?        listenAddresses  = null;
 
             for (var i = 0; i < Arguments.Length; i++)
             {
@@ -200,6 +201,20 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                         if (Port(Arguments, ref i, flag) is not UInt16 implicitTlsPort)
                             return 2;
                         Settings.ImplicitTlsPort = implicitTlsPort;
+                        break;
+
+                    case "--listen":
+                        if (Value(Arguments, ref i, flag, "an IP address, or 'any'") is not String listenText)
+                            return 2;
+                        if (ListenAddresses(listenText) is not System.Net.IPAddress[] addresses)
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{listenText}' is no IP address. An IPv4 or IPv6 address, " +
+                                                     "0.0.0.0 for every IPv4 address, :: for every IPv6 one, or 'any' for both.");
+                            return 2;
+                        }
+                        foreach (var address in addresses)
+                            if (!(listenAddresses ??= []).Contains(address))
+                                listenAddresses.Add(address);
                         break;
 
                     #endregion
@@ -364,6 +379,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             if (localDomains is not null)
                 Settings.LocalDomains = [.. localDomains];
 
+            if (listenAddresses is not null)
+                Settings.ListenAddresses = listenAddresses;
+
             if (Settings.SmartHostUsername is not null ^ Settings.SmartHostPassword is not null)
             {
                 Usage.Say(Console.Error, "--smarthost-user and --smarthost-password go together: an account without a password, " +
@@ -382,6 +400,33 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             }
 
             return null;
+
+        }
+
+        #endregion
+
+        #region (private static) ListenAddresses(Text)
+
+        /// <summary>
+        /// The addresses a --listen means: the one it names, or for 'any' every
+        /// IPv4 and every IPv6 address. Null for what is no address.
+        /// </summary>
+        private static System.Net.IPAddress[]? ListenAddresses(String Text)
+        {
+
+            if (Text.Equals("any", StringComparison.OrdinalIgnoreCase))
+                return [ System.Net.IPAddress.Any, System.Net.IPAddress.IPv6Any ];
+
+            var text = Text.StartsWith('[') && Text.EndsWith(']')
+                           ? Text[1..^1]
+                           : Text;
+
+            // IPAddress.TryParse takes "1" for 0.0.0.1, so a number alone
+            // passes it; an address here has its dots or its colons.
+            return (text.Contains('.') || text.Contains(':')) &&
+                   System.Net.IPAddress.TryParse(text, out var address)
+                       ? [ address ]
+                       : null;
 
         }
 

@@ -200,6 +200,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             var smtpServerConfig = new SMTPServerConfig {
 
                 Hostname                 = Settings.Hostname,
+                ListenAddresses          = Settings.ListenAddresses,
                 Port                     = IPPort.Parse(Settings.Port),
                 SubmissionPort           = IPPort.Parse(Settings.SubmissionPort),
                 ImplicitTlsPort          = IPPort.Parse(Settings.ImplicitTlsPort),
@@ -359,6 +360,18 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+        #region MtaEndPoints / SubmissionEndPoints
+
+        /// <summary>Where the MTA port is bound, once started - with the port the system chose for a 0.</summary>
+        public IReadOnlyList<System.Net.IPEndPoint> MtaEndPoints
+            => server?.MtaEndPoints ?? [];
+
+        /// <summary>Where the submission port is bound, once started.</summary>
+        public IReadOnlyList<System.Net.IPEndPoint> SubmissionEndPoints
+            => server?.SubmissionEndPoints ?? [];
+
+        #endregion
+
         #region Listeners
 
         /// <summary>
@@ -368,15 +381,52 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         public IEnumerable<(String Label, String Value)> Listeners()
         {
 
-            yield return ("SMTP (MTA)",    $"port {Settings.Port}, all addresses - mail from other servers" +
+            yield return ("SMTP (MTA)",    $"{Where(server?.MtaEndPoints, Settings.Port)} - mail from other servers" +
                                            (Settings.RequireStartTls ? ", STARTTLS required" : ", STARTTLS offered"));
 
-            yield return ("submission",    $"port {Settings.SubmissionPort} - clients, STARTTLS, " +
+            yield return ("submission",    $"{Where(server?.SubmissionEndPoints, Settings.SubmissionPort)} - clients, STARTTLS, " +
                                            (Configuration.RequireAuthOnSubmission ? "authentication required" : "authentication optional"));
 
             yield return ("SMTPS",         Certificate is not null
-                                               ? $"port {Settings.ImplicitTlsPort} - clients, TLS from the first byte"
+                                               ? $"{Where(server?.ImplicitTlsEndPoints, Settings.ImplicitTlsPort)} - clients, TLS from the first byte"
                                                : "off - no certificate");
+
+            yield return ("addresses",     String.Join(", ", Settings.ListenAddresses.Select(Describe)));
+
+        }
+
+        /// <summary>
+        /// "port 2525", from the end points actually bound where there are any -
+        /// so a port 0 reads as the one the system chose.
+        /// </summary>
+        private static String Where(IReadOnlyList<System.Net.IPEndPoint>? EndPoints, UInt16 Port)
+        {
+
+            var ports = EndPoints is { Count: > 0 }
+                            ? EndPoints.Select(endPoint => endPoint.Port).Distinct().ToArray()
+                            : [ Port ];
+
+            return $"port {String.Join(", ", ports)}";
+
+        }
+
+        /// <summary>
+        /// An address to listen on, as said to a person: the wildcards by what
+        /// they mean.
+        /// </summary>
+        public static String Describe(System.Net.IPAddress Address)
+        {
+
+            if (Address.Equals(System.Net.IPAddress.Any))
+                return "0.0.0.0 (every IPv4 address)";
+
+            if (Address.Equals(System.Net.IPAddress.IPv6Any))
+                return ":: (every IPv6 address)";
+
+            if (System.Net.IPAddress.IsLoopback(Address))
+                return $"{Address} (this host only)";
+
+            return Address.ToString();
 
         }
 

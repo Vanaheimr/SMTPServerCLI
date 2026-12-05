@@ -82,6 +82,7 @@ dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain
 | `--hostname <name>` | The public hostname, used in the banner, EHLO and `Received` headers, and the domain reports are sent from. Default: `Configuration.Hostname` (`localhost`). |
 | `--local-domain <domain>` | A domain whose mail is stored here. Mail for any other domain is relayed, for authenticated accounts only. Can be given several times and replaces the configured list. `localhost` is always local. |
 | `--port`, `--submission-port`, `--implicit-tls-port <number>` | The MTA, submission and SMTPS ports. Defaults: 2525 / 2587 / 2465. On the Internet these are 25 / 587 / 465. |
+| `--listen <address>` | An address the three ports are bound on. `0.0.0.0` is every IPv4 address, `::` every IPv6 address, `any` both, `127.0.0.1` this host only. Can be given several times and replaces `Configuration.ListenAddresses` (default: `0.0.0.0`). An MX whose name has an AAAA record should listen on IPv6 too: `--listen any`. |
 | `--certificate <file.pfx>`, `--certificate-password <pw>` | Use a real certificate (PKCS#12) instead of the generated self-signed one. |
 | `--require-starttls` | Refuse `MAIL FROM` on the MTA port until STARTTLS has been negotiated. |
 | `--dkim-domain <domain>`, `--dkim-selector <selector>` | The DKIM `d=` and `s=` values. Without `--dkim-domain` the server signs as the first local domain other than `localhost`, the domain its mail is from, and as the hostname where there is none. A selector without a key yet gets a newly generated key pair. |

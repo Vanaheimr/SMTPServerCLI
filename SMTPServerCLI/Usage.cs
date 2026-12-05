@@ -39,7 +39,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         private static readonly String[] synopsis = [
             "[--hostname <name>]", "[--local-domain <domain>]...",
-            "[--port <number>]", "[--submission-port <number>]", "[--implicit-tls-port <number>]",
+            "[--port <number>]", "[--submission-port <number>]", "[--implicit-tls-port <number>]", "[--listen <address>]...",
             "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--require-starttls]",
             "[--dkim-domain <domain>]", "[--dkim-selector <selector>]",
             "[--smarthost <host[:port]>]", "[--smarthost-user <name>]", "[--smarthost-password <pw>]",
@@ -80,6 +80,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             foreach (var line in Switch("--port <number>",                $"mail from other servers (default: {Configuration.Port}; on the Internet: 25)")) yield return line;
             foreach (var line in Switch("--submission-port <number>",     $"clients, STARTTLS and authentication (default: {Configuration.SubmissionPort}; usually 587)")) yield return line;
             foreach (var line in Switch("--implicit-tls-port <number>",   $"clients, TLS from the first byte (default: {Configuration.ImplicitTlsPort}; usually 465)")) yield return line;
+            foreach (var line in Switch("--listen <address>",              "an address the ports are bound on: 0.0.0.0 is every IPv4 address, :: every " +
+                                                                           "IPv6 one, 'any' both, 127.0.0.1 this host only. May be given several times " +
+                                                                          $"and replaces the configured ones (default: {String.Join(", ", Configuration.ListenAddresses)})")) yield return line;
             yield return "";
 
             yield return "TLS:";

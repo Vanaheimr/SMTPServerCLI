@@ -53,6 +53,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// <summary>Implicit-TLS submission port; only bound when there is a certificate.</summary>
         public UInt16           ImplicitTlsPort           { get; set; } = Configuration.ImplicitTlsPort;
 
+        /// <summary>The addresses each of the ports above is bound on.</summary>
+        public List<System.Net.IPAddress>  ListenAddresses  { get; set; } = [.. Configuration.ListenAddresses.Select(System.Net.IPAddress.Parse)];
+
         /// <summary>Domains delivered locally, in the order given. "localhost" and "localhost.localdomain" are always added.</summary>
         public List<String>     LocalDomains              { get; set; } = [.. Configuration.LocalDomains];
 
