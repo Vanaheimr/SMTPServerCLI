@@ -56,6 +56,13 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// <summary>The addresses each of the ports above is bound on.</summary>
         public List<System.Net.IPAddress>  ListenAddresses  { get; set; } = [.. Configuration.ListenAddresses.Select(System.Net.IPAddress.Parse)];
 
+        /// <summary>
+        /// The listening sockets handed over, which take the place of binding a
+        /// port: null for what systemd handed this process (none, without a
+        /// .socket unit). Settable for the tests.
+        /// </summary>
+        public Systemd.SystemdSockets?     HandedOverSockets  { get; set; }
+
         /// <summary>Domains delivered locally, in the order given. "localhost" and "localhost.localdomain" are always added.</summary>
         public List<String>     LocalDomains              { get; set; } = [.. Configuration.LocalDomains];
 

@@ -1,0 +1,220 @@
+# SMTPServerCLI as a systemd service
+
+These steps set up the SMTP server on a Linux machine with systemd. It then:
+
+* starts at boot and is restarted if it crashes,
+* gets ports 25, 465 and 587 from systemd, so it needs neither root nor a
+  capability for them,
+* keeps those ports bound while it restarts or is updated,
+* writes its log into the journal.
+
+The commands below are for that Linux machine.
+
+
+## What the service does
+
+* **Its own user and files.** It runs as a user made for it
+  (`DynamicUser=yes`) and sees the rest of the system read-only. The
+  certificate, the DKIM and SSH keys, `users.txt`, received mail and the queue
+  are in `/var/lib/smtpservercli`, which belongs to the service alone.
+* **The ports.** With the socket unit, systemd binds the SMTP ports and hands
+  the listening sockets over when the server starts (socket activation). The
+  server takes each by its port, binds none of them itself, and says so in the
+  journal and the banner (`port 25, handed over by systemd`). Without the
+  socket unit, the server binds them itself, with `CAP_NET_BIND_SERVICE`.
+* **No prompt.** systemd gives the server no terminal. Its command line is
+  served over SSH, on 127.0.0.1 port 22525 by default, for accounts with a key.
+* **Stopping.** `systemctl stop` sends SIGTERM. The server stops accepting,
+  lets the sessions end and exits with 0.
+
+
+## 1. Build it
+
+The build needs the .NET 11 SDK. Build on any machine that has it; the target
+machine needs only the .NET 11 runtime.
+
+```
+git clone --recurse-submodules https://github.com/Vanaheimr/SMTPServerCLI.git
+cd SMTPServerCLI
+dotnet publish SMTPServerCLI --configuration Release --runtime linux-x64 --self-contained false --output publish/smtpservercli
+```
+
+Use `--runtime linux-arm64` for an ARM machine, and `--self-contained true` for
+a machine without the .NET runtime.
+
+Copy the result to the target machine:
+
+```
+sudo mkdir -p /opt/smtpservercli
+sudo cp -r publish/smtpservercli/. /opt/smtpservercli/
+```
+
+
+## 2. Bring your SSH key
+
+The command line over SSH lets in only accounts with a key. Put the public key
+where the service can read it:
+
+```
+sudo mkdir -p /etc/smtpservercli
+sudo cp ~/.ssh/id_ed25519.pub /etc/smtpservercli/admin.pub
+sudo chmod 644 /etc/smtpservercli/admin.pub
+```
+
+The SSH account names are the server's own. They are not the SMTP accounts in
+`users.txt`.
+
+
+## 3. Write the service unit
+
+`--systemd-unit` writes the unit to stdout instead of starting the server.
+Every other switch on the same command line ends up on its `ExecStart=` line,
+with relative paths made absolute. Unless a switch says otherwise,
+`--config` and `--mailstore` point into `/var/lib/smtpservercli`.
+
+```
+/opt/smtpservercli/SMTPServerCLI \
+    --hostname mail.example.com --local-domain example.com \
+    --port 25 --submission-port 587 --implicit-tls-port 465 \
+    --authorize-ssh-key admin=/etc/smtpservercli/admin.pub \
+    --systemd-unit \
+  | sudo tee /etc/systemd/system/smtpservercli.service
+```
+
+Add `--listen any` for a server whose MX name has an AAAA record: it then
+listens on IPv6 as well. Look at the unit before you go on. The comments at its
+top say the same as this page, in short.
+
+
+## 4. The ports: systemd binds them, or the server does
+
+There are two ways, and the first is better.
+
+**a) Socket unit.** systemd binds the three SMTP ports and hands them to the
+server. `--systemd-socket` writes the unit. Give it the same switches as in
+step 3, so that both units name the same ports:
+
+```
+/opt/smtpservercli/SMTPServerCLI \
+    --port 25 --submission-port 587 --implicit-tls-port 465 \
+    --systemd-socket \
+  | sudo tee /etc/systemd/system/smtpservercli.socket
+```
+
+It writes one `ListenStream=` per port and address, `0.0.0.0` by default, and
+for `--listen any` `[::]` as well. `BindIPv6Only=ipv6-only` keeps each socket
+to its own family, so an IPv4 client is seen as itself, not as
+`::ffff:a.b.c.d`. That is the address SPF and the blocklists are asked about.
+
+The server needs no capability then, and the two `CAP_NET_BIND_SERVICE` lines
+of the service unit can go. While the server restarts, connections wait in
+the sockets instead of being refused.
+
+A socket the server does not take, because it is on a port none of the
+switches names, is a warning in the journal. Write the units again when the
+ports change.
+
+**b) Without the socket unit.** The server binds the ports itself. The service
+unit from step 3 grants it `CAP_NET_BIND_SERVICE` for any port below 1024.
+
+
+## 5. Start it
+
+With the socket unit:
+
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now smtpservercli.socket smtpservercli.service
+```
+
+Without it:
+
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now smtpservercli.service
+```
+
+Then check that it runs and answers:
+
+```
+systemctl status smtpservercli
+journalctl -u smtpservercli -f
+nc localhost 25
+```
+
+`nc` shows the greeting, `220 mail.example.com ESMTP ...`; type `QUIT` to end
+it.
+
+The first start creates the SMTP account `admin` with a made-up password,
+which the banner shows once. Under systemd, the banner is in the journal:
+
+```
+sudo journalctl -u smtpservercli --no-pager | grep "password '"
+```
+
+Then sign in with your key, and set the passwords you want there:
+
+```
+ssh -p 22525 admin@127.0.0.1
+```
+
+At that prompt, `status`, `queue`, `user` and `dns` work as at a terminal.
+`dns` prints the records to publish for this server.
+
+
+## 6. A real certificate
+
+The first start generates a self-signed certificate. For a real one, give the
+service a PKCS#12 file it can read with `--certificate` and
+`--certificate-password` in step 3. Or replace
+`/var/lib/smtpservercli/config/server.pfx` and restart the service.
+
+
+## Updating
+
+```
+sudo systemctl stop smtpservercli.service
+sudo cp -r publish/smtpservercli/. /opt/smtpservercli/
+sudo systemctl start smtpservercli.service
+```
+
+What the server keeps in `/var/lib/smtpservercli` stays across updates. With
+the socket unit, the SMTP ports stay bound during the update.
+
+If the switches changed, write the units again, as in steps 3 and 4. Then run
+`sudo systemctl daemon-reload`.
+
+
+## Removing it
+
+```
+sudo systemctl disable --now smtpservercli.service smtpservercli.socket
+sudo rm /etc/systemd/system/smtpservercli.service /etc/systemd/system/smtpservercli.socket
+sudo systemctl daemon-reload
+sudo rm -rf /opt/smtpservercli /etc/smtpservercli
+```
+
+The received mail and the keys stay in `/var/lib/private/smtpservercli` until
+you delete them yourself.
+
+
+## Under the hood
+
+The server does not use libsystemd. It reads what sd_listen_fds(3) reads:
+
+* [SystemdSockets](../SMTPServerCLI/Systemd/SystemdSockets.cs) takes the
+  sockets of a `.socket` unit. `LISTEN_PID` has to name this process,
+  `LISTEN_FDS` says how many descriptors there are, from 3 up, and
+  `LISTEN_FDNAMES` what they are called. The variables are removed once read
+  and the descriptors closed on exec, so a process the server starts takes
+  nothing. Each socket goes to the port it is bound to.
+* Hermod's SMTP server accepts on them:
+  `SMTPServerConfig.InheritedMtaSockets`, `InheritedSubmissionSockets` and
+  `InheritedImplicitTlsSockets` take the place of binding a port, and
+  `Stop()` leaves them open for the next start.
+* [SystemdUnit](../SMTPServerCLI/Systemd/SystemdUnit.cs) writes the units for
+  `--systemd-unit` and `--systemd-socket`.
+
+CI starts the server under `systemd-socket-activate` on Debian 13, which hands
+over sockets the way systemd does, and checks that every SMTP port greets from
+a socket it was handed and that SIGTERM ends it with 0.

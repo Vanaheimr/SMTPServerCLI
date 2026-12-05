@@ -1,0 +1,342 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr Hermod <https://www.github.com/Vanaheimr/Hermod>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#region Usings
+
+using System.Net;
+using System.Text;
+using System.Net.Sockets;
+
+using org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd;
+
+#endregion
+
+namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
+{
+
+    /// <summary>
+    /// Under systemd: the sockets a .socket unit hands over, taken by their
+    /// ports, and the units --systemd-unit and --systemd-socket write.
+    /// </summary>
+    [TestFixture]
+    public class SystemdTests
+    {
+
+        private String        directory  = "";
+        private List<Socket>  sockets    = [];
+
+        [SetUp]
+        public void SetUp()
+        {
+            directory  = Path.Combine(Path.GetTempPath(), "SMTPServerCLITests", Guid.NewGuid().ToString("N"));
+            sockets    = [];
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var socket in sockets)
+                socket.Dispose();
+            try { Directory.Delete(directory, true); } catch { }
+        }
+
+        /// <summary>A socket as systemd binds it: listening, on the loopback, on a port the system chose.</summary>
+        private Socket Listening(SocketType Type = SocketType.Stream)
+        {
+
+            var socket = new Socket(AddressFamily.InterNetwork, Type, Type == SocketType.Stream ? ProtocolType.Tcp : ProtocolType.Udp);
+            socket.Bind(new IPEndPoint(System.Net.IPAddress.Loopback, 0));
+
+            if (Type == SocketType.Stream)
+                socket.Listen();
+
+            sockets.Add(socket);
+            return socket;
+
+        }
+
+        private static Func<String, String?> Environment(params (String Name, String Value)[] Variables)
+
+            => name => Variables.FirstOrDefault(variable => variable.Name == name).Value;
+
+
+        #region The sockets handed over
+
+        [Test]
+        public void WithoutTheVariablesNothingWasHandedOver()
+
+            => Assert.That(SystemdSockets.Of(Environment(), 4711).All, Is.Empty);
+
+        /// <summary>
+        /// LISTEN_PID names the process the sockets are for: a child, which
+        /// inherits the variables, takes nothing.
+        /// </summary>
+        [Test]
+        public void SocketsForAnotherProcessAreNotTaken()
+        {
+
+            var opened = 0;
+
+            var handedOver = SystemdSockets.Of(Environment(("LISTEN_PID", "1000"), ("LISTEN_FDS", "1")), 4711,
+                                               descriptor => { opened++; return Listening(); });
+
+            Assert.That(handedOver.All,  Is.Empty);
+            Assert.That(opened,          Is.Zero);
+
+        }
+
+        /// <summary>
+        /// Descriptors from 3 up, named by LISTEN_FDNAMES; each taken by the
+        /// port it is bound to, and what no port took is said.
+        /// </summary>
+        [Test]
+        public void EachSocketGoesToItsPort()
+        {
+
+            var mta         = Listening();
+            var submission  = Listening();
+            var opened      = new List<Int32>();
+
+            var handedOver  = SystemdSockets.Of(Environment(("LISTEN_PID", "4711"), ("LISTEN_FDS", "2"), ("LISTEN_FDNAMES", "smtp:submission")), 4711,
+                                                descriptor => { opened.Add(descriptor); return descriptor == 3 ? mta : submission; });
+
+            var mtaPort     = (UInt16) ((IPEndPoint) mta.LocalEndPoint!).Port;
+
+            Assert.Multiple(() => {
+                Assert.That(opened,                                         Is.EqualTo(new[] { 3, 4 }));
+                Assert.That(handedOver.All.Select(socket => socket.Name),   Is.EqualTo(new[] { "smtp", "submission" }));
+                Assert.That(handedOver.For(mtaPort),                        Is.EqualTo(new[] { mta }));
+                Assert.That(handedOver.For(1),                              Is.Empty);
+                Assert.That(handedOver.Untaken.Select(socket => socket.Socket), Is.EqualTo(new[] { submission }));
+                Assert.That(handedOver.Problems,                            Is.Empty);
+            });
+
+        }
+
+        /// <summary>
+        /// Read from the process's own environment, the variables are gone
+        /// afterwards - and the names were read before they went.
+        /// </summary>
+        [Test]
+        [NonParallelizable]
+        public void TheVariablesAreForgottenOnceRead()
+        {
+
+            var socket = Listening();
+
+            System.Environment.SetEnvironmentVariable("LISTEN_PID",     System.Environment.ProcessId.ToString());
+            System.Environment.SetEnvironmentVariable("LISTEN_FDS",     "1");
+            System.Environment.SetEnvironmentVariable("LISTEN_FDNAMES", "smtp");
+
+            try
+            {
+
+                var handedOver = SystemdSockets.Of(System.Environment.GetEnvironmentVariable, System.Environment.ProcessId,
+                                                   descriptor => socket, ForgetTheVariables: true);
+
+                Assert.Multiple(() => {
+                    Assert.That(handedOver.All.Select(handed => handed.Name),          Is.EqualTo(new[] { "smtp" }));
+                    Assert.That(System.Environment.GetEnvironmentVariable("LISTEN_PID"),     Is.Null);
+                    Assert.That(System.Environment.GetEnvironmentVariable("LISTEN_FDS"),     Is.Null);
+                    Assert.That(System.Environment.GetEnvironmentVariable("LISTEN_FDNAMES"), Is.Null);
+                });
+
+            }
+            finally
+            {
+                System.Environment.SetEnvironmentVariable("LISTEN_PID",     null);
+                System.Environment.SetEnvironmentVariable("LISTEN_FDS",     null);
+                System.Environment.SetEnvironmentVariable("LISTEN_FDNAMES", null);
+            }
+
+        }
+
+        /// <summary>
+        /// A datagram socket is nothing to accept on - a problem, said - and
+        /// names that do not match the count are no names.
+        /// </summary>
+        [Test]
+        public void WhatIsNoTCPSocketIsAProblem()
+        {
+
+            var stream      = Listening();
+            var datagram    = Listening(SocketType.Dgram);
+
+            var handedOver  = SystemdSockets.Of(Environment(("LISTEN_PID", "4711"), ("LISTEN_FDS", "2"), ("LISTEN_FDNAMES", "only-one")), 4711,
+                                                descriptor => descriptor == 3 ? stream : datagram);
+
+            Assert.That(handedOver.All.Select(socket => socket.Name),  Is.EqualTo(new[] { "unknown" }));
+            Assert.That(handedOver.Problems,                           Has.Count.EqualTo(1));
+            Assert.That(handedOver.Problems[0],                        Does.Contain("descriptor 4").And.Contain("no TCP socket"));
+
+        }
+
+        /// <summary>
+        /// A server handed sockets for its MTA and submission ports accepts on
+        /// them, binds neither port itself, and says where its ports came from.
+        /// </summary>
+        [Test]
+        [CancelAfter(30_000)]
+        public async Task TheServerAcceptsOnTheSocketsSystemdHandedOver(CancellationToken CancellationToken)
+        {
+
+            var mta         = Listening();
+            var submission  = Listening();
+            var mtaAt       = (IPEndPoint) mta.LocalEndPoint!;
+
+            var settings = new ServerSettings {
+                               Hostname           = "mail.example.org",
+                               Port               = (UInt16) mtaAt.Port,
+                               SubmissionPort     = (UInt16) ((IPEndPoint) submission.LocalEndPoint!).Port,
+                               ImplicitTlsPort    = 0,
+                               SSHEnabled         = false,
+                               HandedOverSockets  = new SystemdSockets([ new HandedOverSocket("smtp",       mta),
+                                                                         new HandedOverSocket("submission", submission) ]),
+                               ConfigDirectory    = Path.Combine(directory, "config"),
+                               MailStoragePath    = Path.Combine(directory, "mailstore"),
+                               ConsoleLogLevel    = null
+                           };
+
+            await using (var server = new SMTPServerInstance(settings, new CLILogger(null)))
+            {
+
+                await server.Start();
+
+                Assert.Multiple(() => {
+                    Assert.That(server.MtaEndPoints,                Is.EqualTo(new[] { mtaAt }));
+                    Assert.That(server.HandedOverPorts,             Is.EquivalentTo(new[] { settings.Port, settings.SubmissionPort }));
+                    Assert.That(server.Listeners().First().Value,   Does.Contain("handed over by systemd"));
+                });
+
+                using var tcp = new TcpClient();
+                await tcp.ConnectAsync(mtaAt, CancellationToken);
+
+                Assert.That(await new StreamReader(tcp.GetStream(), Encoding.ASCII).ReadLineAsync(CancellationToken),
+                            Does.StartWith("220 mail.example.org"));
+
+            }
+
+            Assert.That(mta.IsBound, Is.True, "the socket is systemd's, and stays open after the server");
+
+        }
+
+        #endregion
+
+        #region The units
+
+        private static List<String> Unit(params String[] Arguments)
+        {
+
+            var output   = Console.Out;
+            var written  = new StringWriter();
+
+            try
+            {
+                Console.SetOut(written);
+                Assert.That(Program.Parse(Arguments, new ServerSettings()), Is.EqualTo(0));
+            }
+            finally
+            {
+                Console.SetOut(output);
+            }
+
+            return [.. written.ToString().Split('\n').Select(line => line.TrimEnd('\r'))];
+
+        }
+
+        /// <summary>
+        /// The service starts the program with every other switch, in the state
+        /// directory - and with the capability only where a port needs it.
+        /// </summary>
+        [Test]
+        public void TheServiceUnitStartsTheServerWithTheSameSwitches()
+        {
+
+            var unit       = Unit("--hostname", "mail.example.org", "--port", "25", "--systemd-unit", "--submission-port", "587",
+                                  "--authorize-ssh-key", "admin=/etc/smtpservercli/admin key.pub");
+            var execStart  = unit.Single(line => line.StartsWith("ExecStart="));
+
+            Assert.Multiple(() => {
+                Assert.That(execStart,  Does.EndWith(" --hostname mail.example.org --port 25 --submission-port 587 " +
+                                                     "--authorize-ssh-key \"admin=/etc/smtpservercli/admin key.pub\" " +
+                                                     "--config /var/lib/smtpservercli/config --mailstore /var/lib/smtpservercli/mailstore"));
+                Assert.That(execStart,  Does.Not.Contain("--systemd-unit"));
+                Assert.That(unit,       Does.Contain("StateDirectory=smtpservercli"));
+                Assert.That(unit,       Does.Contain("DynamicUser=yes"));
+                Assert.That(unit,       Does.Contain("AmbientCapabilities=CAP_NET_BIND_SERVICE"));
+            });
+
+            Assert.That(Unit("--systemd-unit"), Does.Not.Contain("AmbientCapabilities=CAP_NET_BIND_SERVICE"), "2525 and the others need none");
+
+        }
+
+        /// <summary>
+        /// A ListenStream= for each SMTP port on each address, IPv6 in
+        /// brackets, and every address in its own family.
+        /// </summary>
+        [Test]
+        public void TheSocketUnitBindsEachPortOnEachAddress()
+        {
+
+            var listens = Unit("--port", "25", "--submission-port", "587", "--implicit-tls-port", "465", "--listen", "any", "--systemd-socket").
+                              Where(line => line.StartsWith("ListenStream=")).
+                              ToArray();
+
+            Assert.That(listens, Is.EqualTo(new[] {
+                "ListenStream=0.0.0.0:25",  "ListenStream=[::]:25",
+                "ListenStream=0.0.0.0:587", "ListenStream=[::]:587",
+                "ListenStream=0.0.0.0:465", "ListenStream=[::]:465"
+            }));
+
+            Assert.That(Unit("--systemd-socket"), Does.Contain("BindIPv6Only=ipv6-only"));
+
+        }
+
+        [Test]
+        public void ASwitchThatMakesNoSenseWritesNoUnit()
+        {
+
+            var error = Console.Error;
+
+            try
+            {
+                Console.SetError(TextWriter.Null);
+                Assert.That(Program.Parse([ "--systemd-unit", "--port", "nope" ], new ServerSettings()), Is.EqualTo(2));
+            }
+            finally
+            {
+                Console.SetError(error);
+            }
+
+        }
+
+        [TestCase("--port",                  "--port")]
+        [TestCase("/opt/smtp/SMTPServerCLI", "/opt/smtp/SMTPServerCLI")]
+        [TestCase("a b",                     "\"a b\"")]
+        [TestCase("50%",                     "\"50%%\"")]
+        [TestCase("$HOME",                   "\"$$HOME\"")]
+        [TestCase("say \"hi\"",              "\"say \\\"hi\\\"\"")]
+        [TestCase("",                        "\"\"")]
+        public void AWordIsQuotedAsSystemdReadsIt(String Word, String Quoted)
+
+            => Assert.That(SystemdUnit.Quote(Word), Is.EqualTo(Quoted));
+
+        #endregion
+
+    }
+
+}

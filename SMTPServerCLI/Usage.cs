@@ -45,7 +45,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             "[--smarthost <host[:port]>]", "[--smarthost-user <name>]", "[--smarthost-password <pw>]",
             "[--ssh-port <number>]", "[--ssh-any]", "[--no-ssh]", "[--authorize-ssh-key <account>=<file.pub>]...",
             "[--config <dir>]", "[--mailstore <dir>]",
-            "[--verbose | --quiet | --log-level <level>]", "[--version]"
+            "[--verbose | --quiet | --log-level <level>]", "[--version]",
+            "[--systemd-unit | --systemd-socket]"
         ];
 
         #endregion
@@ -122,6 +123,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                                                           $"(default: {Shorter(ServerSettings.DefaultFolder("config"))})")) yield return line;
             foreach (var line in Switch("--mailstore <dir>",               "received mail, the outbound queue, users.txt and the reporting state " +
                                                                           $"(default: {Shorter(ServerSettings.DefaultFolder("mailstore"))})")) yield return line;
+            yield return "";
+
+            yield return "Under systemd - see docs/systemd.md:";
+            foreach (var line in Switch("--systemd-unit",                  "write the service unit for the other switches to stdout instead of " +
+                                                                           "starting: | sudo tee /etc/systemd/system/smtpservercli.service")) yield return line;
+            foreach (var line in Switch("--systemd-socket",                "write the socket unit, which binds the SMTP ports and hands them over - " +
+                                                                           "no capability needed for 25, 465 and 587, and the ports stay bound " +
+                                                                           "across restarts: | sudo tee /etc/systemd/system/smtpservercli.socket")) yield return line;
             yield return "";
 
             yield return "The console:";

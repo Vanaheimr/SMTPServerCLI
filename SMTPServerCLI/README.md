@@ -94,6 +94,7 @@ dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain
 | `--config <dir>`, `--mailstore <dir>` | Override where the crypto material and the runtime data live. |
 | `--verbose`, `--quiet`, `--log-level <level>` | How much of the log the console shows: `debug`, `info` (the default), `warning`, `error` or `off`. |
 | `--version` | Print the commit each assembly was built from, then exit. |
+| `--systemd-unit`, `--systemd-socket` | Write the systemd service unit, or the socket unit that binds the SMTP ports for it, to stdout instead of starting. The other switches on the line go into the unit. See [docs/systemd.md](../docs/systemd.md). |
 
 Exit codes: 0 after a requested stop, 1 when the server could not start (for
 example, a port is already in use), 2 when the switches were invalid.
@@ -232,10 +233,10 @@ Generated passwords are the safer choice. A password typed after `user add` or
    --local-domain example.com --port 25 --submission-port 587
    --implicit-tls-port 465`, or set the same values in `Configuration.cs` and
    rebuild.
-2. **Bind the privileged ports.** Ports 25, 587 and 465 need elevated
-   privileges. Either give the binary a capability (`AmbientCapabilities=` in
-   the unit below, or `setcap 'cap_net_bind_service=+ep'` on the published
-   binary), or put a port-forward in front of the default ports.
+2. **Bind the privileged ports.** Ports 25, 587 and 465 are below 1024. Under
+   systemd, the socket unit from `--systemd-socket` binds them and hands them
+   over, so the server needs no privilege at all (step 7). Otherwise give it
+   `CAP_NET_BIND_SERVICE`, or put a port-forward in front of the default ports.
 3. **Use a real TLS certificate** for the MX hostname, for example from Let's
    Encrypt, exported as PKCS#12. Pass it with `--certificate` and
    `--certificate-password`, or replace `config/server.pfx`.
@@ -247,26 +248,28 @@ Generated passwords are the safer choice. A password typed after `user add` or
    not on a blocklist.
 6. **Test it.** Send a message with `testmail you@gmail.com` and check
    *Show original*.
-7. **Run it as a service** (systemd example):
+7. **Run it as a service.** The server writes its own units: put
+   `--systemd-unit` after the switches of step 1 for the service, and
+   `--systemd-socket` for the socket unit that binds 25, 587 and 465:
 
-   ```ini
-   [Unit]
-   Description=Hermod SMTP server
-   After=network-online.target
-
-   [Service]
-   WorkingDirectory=/opt/hermod-smtp        # config/ and mailstore/ live here
-   ExecStart=/usr/bin/dotnet /opt/hermod-smtp/SMTPServerCLI.dll --hostname mail.example.com --local-domain example.com --port 25 --submission-port 587 --implicit-tls-port 465
-   Restart=on-failure
-   AmbientCapabilities=CAP_NET_BIND_SERVICE  # to bind 25/587/465
-
-   [Install]
-   WantedBy=multi-user.target
+   ```sh
+   /opt/smtpservercli/SMTPServerCLI --hostname mail.example.com --local-domain example.com \
+       --port 25 --submission-port 587 --implicit-tls-port 465 --systemd-unit \
+     | sudo tee /etc/systemd/system/smtpservercli.service
+   /opt/smtpservercli/SMTPServerCLI --port 25 --submission-port 587 --implicit-tls-port 465 --systemd-socket \
+     | sudo tee /etc/systemd/system/smtpservercli.socket
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now smtpservercli.socket smtpservercli.service
    ```
 
-   Under systemd there is no prompt. The server logs to the journal and stops
-   on SIGTERM. Its command line is reached with `ssh -p 22525 <account>@localhost`
-   on the machine; see [Typing at it over SSH](#typing-at-it-over-ssh).
+   The service runs as a user of its own, keeps its folders in
+   `/var/lib/smtpservercli`, and takes the ports from systemd without any
+   privilege. Under systemd there is no prompt. The server logs to the journal
+   and stops on SIGTERM. Its command line is reached with
+   `ssh -p 22525 <account>@localhost` on the machine; see
+   [Typing at it over SSH](#typing-at-it-over-ssh). The whole walkthrough -
+   building, the SSH key, the first password, updating, removing - is in
+   [docs/systemd.md](../docs/systemd.md).
 
 ## Tests and CI
 
@@ -284,7 +287,9 @@ client. Nothing in it depends on name servers elsewhere.
 on Windows and Debian 13, for every push and pull request. On Debian it also
 starts the program the way systemd does: no terminal, output into a file. It
 then checks that both SMTP ports greet with `220`, that SSH answers, and that
-SIGTERM stops the server with exit code 0.
+SIGTERM stops the server with exit code 0. A second start runs under
+`systemd-socket-activate`, which hands over the ports the way a `.socket` unit
+does: every SMTP port has to greet from the socket it was handed.
 
 ## Status
 

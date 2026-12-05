@@ -688,7 +688,9 @@ built on Hermod's SSH server.
 [`SMTPServerCLI/README.md`](SMTPServerCLI/README.md)** — for the switches, the
 commands, the `config/` vs `mailstore/` folder layout, user accounts, and a
 production deployment walkthrough (privileged ports, real certificate, systemd
-unit).
+unit). Running it under systemd - with the SMTP ports bound by a socket unit, so
+that it needs no privilege for 25, 465 and 587 - is in
+[`docs/systemd.md`](docs/systemd.md).
 
 Ports default to 2525/2587/2465 so the server runs without root. The first
 start creates one account, `admin`, with a random password that the banner shows

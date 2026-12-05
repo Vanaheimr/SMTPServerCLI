@@ -24,6 +24,7 @@ using System.Security.Cryptography.X509Certificates;
 using org.GraphDefined.Vanaheimr.Illias;
 using org.GraphDefined.Vanaheimr.Hermod.DNS;
 using org.GraphDefined.Vanaheimr.Hermod.SMTP.Server;
+using org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd;
 
 #endregion
 
@@ -100,6 +101,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         /// <summary>What the first start had to generate, line by line, for the banner.</summary>
         public List<String>            Generated                { get; } = [];
+
+        /// <summary>The ports systemd bound and handed over, rather than the server.</summary>
+        public HashSet<UInt16>         HandedOverPorts          { get; } = [];
 
         /// <summary>When the server started answering.</summary>
         public DateTimeOffset          StartedAt                { get; private set; }
@@ -195,12 +199,42 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             #endregion
 
+            #region Sockets systemd handed over - in place of the ports they are bound to
+
+            var handedOver        = Settings.HandedOverSockets ?? SystemdSockets.Current;
+
+            foreach (var problem in handedOver.Problems)
+                Logger.Log(LogLevel.Warning, problem);
+
+            var mtaSockets        = handedOver.For(Settings.Port);
+            var submissionSockets = handedOver.For(Settings.SubmissionPort);
+            var implicitTlsSockets= handedOver.For(Settings.ImplicitTlsPort);
+
+            foreach (var (port, sockets) in new[] { (Settings.Port,            mtaSockets),
+                                                    (Settings.SubmissionPort,  submissionSockets),
+                                                    (Settings.ImplicitTlsPort, implicitTlsSockets) })
+                if (sockets.Count > 0)
+                {
+                    HandedOverPorts.Add(port);
+                    Logger.Log(LogLevel.Info, $"Port {port}: accepting on the socket(s) systemd handed over - " +
+                                              String.Join(", ", handedOver.All.Where(socket => sockets.Contains(socket.Socket))));
+                }
+
+            foreach (var untaken in handedOver.Untaken)
+                Logger.Log(LogLevel.Warning, $"systemd handed over {untaken}, which is on no port of this server - " +
+                                             "was the .socket unit written for other switches than the service's?");
+
+            #endregion
+
             #region Server configuration
 
             var smtpServerConfig = new SMTPServerConfig {
 
                 Hostname                 = Settings.Hostname,
                 ListenAddresses          = Settings.ListenAddresses,
+                InheritedMtaSockets          = mtaSockets,
+                InheritedSubmissionSockets   = submissionSockets,
+                InheritedImplicitTlsSockets  = implicitTlsSockets,
                 Port                     = IPPort.Parse(Settings.Port),
                 SubmissionPort           = IPPort.Parse(Settings.SubmissionPort),
                 ImplicitTlsPort          = IPPort.Parse(Settings.ImplicitTlsPort),
@@ -381,19 +415,32 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         public IEnumerable<(String Label, String Value)> Listeners()
         {
 
-            yield return ("SMTP (MTA)",    $"{Where(server?.MtaEndPoints, Settings.Port)} - mail from other servers" +
+            yield return ("SMTP (MTA)",    $"{Where(server?.MtaEndPoints, Settings.Port)}{FromSystemd(Settings.Port)} - mail from other servers" +
                                            (Settings.RequireStartTls ? ", STARTTLS required" : ", STARTTLS offered"));
 
-            yield return ("submission",    $"{Where(server?.SubmissionEndPoints, Settings.SubmissionPort)} - clients, STARTTLS, " +
+            yield return ("submission",    $"{Where(server?.SubmissionEndPoints, Settings.SubmissionPort)}{FromSystemd(Settings.SubmissionPort)} - clients, STARTTLS, " +
                                            (Configuration.RequireAuthOnSubmission ? "authentication required" : "authentication optional"));
 
             yield return ("SMTPS",         Certificate is not null
-                                               ? $"{Where(server?.ImplicitTlsEndPoints, Settings.ImplicitTlsPort)} - clients, TLS from the first byte"
+                                               ? $"{Where(server?.ImplicitTlsEndPoints, Settings.ImplicitTlsPort)}{FromSystemd(Settings.ImplicitTlsPort)} - clients, TLS from the first byte"
                                                : "off - no certificate");
 
-            yield return ("addresses",     String.Join(", ", Settings.ListenAddresses.Select(Describe)));
+            // Where the ports are bound - systemd's addresses for its sockets,
+            // which need not be the ones --listen said.
+            var bound = (server?.MtaEndPoints ?? []).Concat(server?.SubmissionEndPoints ?? []).Concat(server?.ImplicitTlsEndPoints ?? []).
+                            Select(endPoint => endPoint.Address).
+                            Distinct().
+                            ToArray();
+
+            yield return ("addresses",     String.Join(", ", (bound.Length > 0 ? bound : [.. Settings.ListenAddresses]).Select(Describe)));
 
         }
+
+        private String FromSystemd(UInt16 Port)
+
+            => HandedOverPorts.Contains(Port)
+                   ? ", handed over by systemd"
+                   : "";
 
         /// <summary>
         /// "port 2525", from the end points actually bound where there are any -

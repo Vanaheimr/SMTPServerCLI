@@ -145,6 +145,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             List<String>?                      localDomains     = null;
             List<System.Net.IPAddress>?        listenAddresses  = null;
+            String?                            systemdUnit      = null;
 
             for (var i = 0; i < Arguments.Length; i++)
             {
@@ -166,6 +167,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                         foreach (var line in SMTPServerInstance.BuiltFrom())
                             Console.WriteLine(line);
                         return 0;
+
+                    case "--systemd-unit":
+                    case "--systemd-socket":
+                        systemdUnit = flag;
+                        break;
 
                     #region Who it is
 
@@ -397,6 +403,22 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             {
                 Usage.Say(Console.Error, $"The MTA, submission, implicit-TLS and SSH ports have to differ: {String.Join(", ", ports)}.");
                 return 2;
+            }
+
+            // A unit instead of a start: written once every switch made sense,
+            // with all of them on its ExecStart= line but its own.
+            if (systemdUnit is not null)
+            {
+
+                var unit = systemdUnit == "--systemd-unit"
+                               ? Systemd.SystemdUnit.Service(Settings, [.. Arguments.Where(argument => argument is not ("--systemd-unit" or "--systemd-socket"))])
+                               : Systemd.SystemdUnit.Socket (Settings);
+
+                foreach (var line in unit)
+                    Console.WriteLine(line);
+
+                return 0;
+
             }
 
             return null;
