@@ -192,6 +192,48 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
         #endregion
 
 
+        #region ASmartHostWhoseNameDoesNotResolve_KeepsTheMailQueued()
+
+        /// <summary>
+        /// A smarthost name nobody knows - NXDOMAIN, from the server's own DNS
+        /// client - is this server's setting gone wrong, not the recipient's
+        /// fault: the message stays in the queue to be tried again, and nothing
+        /// failed for good, nor was a bounce made of it.
+        /// </summary>
+        [Test]
+        [CancelAfter(60_000)]
+        public async Task ASmartHostWhoseNameDoesNotResolve_KeepsTheMailQueued(CancellationToken CancellationToken)
+        {
+
+            await using var sender = await Start("sender", settings => {
+                                                               settings.LocalDomains   = [ "example.com" ];
+                                                               settings.SmartHost      = "nowhere.test";
+                                                               settings.SmartHostPort  = 2525;
+                                                           });
+
+            using var cli = new SMTPCLI(sender);
+
+            await cli.Execute("testmail bob@example.net", CancellationToken);
+
+            while (!asked.Contains("nowhere.test"))
+                await Task.Delay(100, CancellationToken);
+
+            // Time for the attempt to end, and for a bounce, were one made.
+            await Task.Delay(1000, CancellationToken);
+
+            var failed = await sender.MailQueue.GetFailedAsync(10, CancellationToken);
+
+            Assert.Multiple(() => {
+                Assert.That(failed.Select(mail => mail.LastError),                         Is.Empty, "the message failed for good");
+                Assert.That(sender.MailQueue.GetQueueLengthAsync(CancellationToken).Result,  Is.EqualTo(1), "the message left the queue");
+                Assert.That(MailboxCommand.Messages(sender),                                 Is.Empty, "a bounce was made of a temporary failure");
+            });
+
+        }
+
+        #endregion
+
+
         #region (private static) FreePort()
 
         private static UInt16 FreePort()
