@@ -75,7 +75,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                                SSHPort          = FreePort(),
                                ConfigDirectory  = Path.Combine(directory, "config"),
                                MailStoragePath  = Path.Combine(directory, "mailstore"),
-                               ConsoleLogLevel  = null
+                               ConsoleLogLevel  = null,
+                               // At a terminal, whatever started the test run.
+                               Service          = Systemd.SystemdService.None
                            };
 
             settings.AuthorizeSSHKeys.Add(("alice", keyFile));

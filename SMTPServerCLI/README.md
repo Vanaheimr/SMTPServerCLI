@@ -64,7 +64,9 @@ password. Then it prints the banner and starts listening. The banner shows where
 the server answers, the commit each assembly was built from, its folders,
 certificate, DKIM selector and outbound route. A box below the banner lists what
 needs attention before the server is exposed to the Internet, including the
-`admin` password. That password is shown **this once**.
+`admin` password. That password is shown **this once**. Under systemd, where
+the banner goes into the journal, it is written to `first-start.txt` in the
+state directory instead (see [docs/systemd.md](../docs/systemd.md)).
 
 The default ports are the non-privileged **2525 / 2587 / 2465**, so the server
 runs anywhere without root.

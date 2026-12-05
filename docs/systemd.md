@@ -22,6 +22,8 @@ The commands below are for that Linux machine.
   server takes each by its port, binds none of them itself, and says so in the
   journal and the banner (`port 25, handed over by systemd`). Without the
   socket unit, the server binds them itself, with `CAP_NET_BIND_SERVICE`.
+* **No password in the journal.** The password a first start makes up goes
+  into `/var/lib/smtpservercli/first-start.txt` instead (step 5).
 * **No prompt.** systemd gives the server no terminal. Its command line is
   served over SSH, on 127.0.0.1 port 22525 by default, for accounts with a key.
 * **Stopping.** `systemctl stop` sends SIGTERM. The server stops accepting,
@@ -145,11 +147,16 @@ nc localhost 25
 `nc` shows the greeting, `220 mail.example.com ESMTP ...`; type `QUIT` to end
 it.
 
-The first start creates the SMTP account `admin` with a made-up password,
-which the banner shows once. Under systemd, the banner is in the journal:
+The first start creates the SMTP account `admin` with a made-up password.
+At a terminal, the banner shows it once. Under systemd, the banner goes into
+the journal, which the groups `adm` and `systemd-journal` can read and which
+is kept for months. So the password does not go there: the server writes it
+to `first-start.txt` in its state directory, a file only the service can
+read. Read it once, then delete it:
 
 ```
-sudo journalctl -u smtpservercli --no-pager | grep "password '"
+sudo cat /var/lib/smtpservercli/first-start.txt
+sudo rm /var/lib/smtpservercli/first-start.txt
 ```
 
 Then sign in with your key, and set the passwords you want there:

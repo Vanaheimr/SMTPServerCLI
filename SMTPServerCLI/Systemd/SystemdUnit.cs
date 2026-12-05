@@ -96,7 +96,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
             yield return $"# server needs no capability for ports below 1024. Without it, the server";
             yield return $"# binds them itself, with the capability below.";
             yield return $"# The command line is served over SSH: ssh -p {Settings.SSHPort} <account>@127.0.0.1";
-            yield return $"# Its folders are in {StateDirectory}; the first start's password is in the journal.";
+            yield return $"# Its folders are in {StateDirectory}. The first start's password is not in the";
+            yield return $"# journal, but in {StateDirectory}/{FirstStartFile.Name}: read it once, then delete it.";
             yield return  "";
             yield return  "[Unit]";
             yield return  "Description=SMTP server (Hermod SMTPServerCLI)";

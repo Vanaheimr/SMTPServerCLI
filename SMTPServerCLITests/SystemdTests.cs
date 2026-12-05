@@ -236,6 +236,127 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         #endregion
 
+        #region The first start's password
+
+        [TestCase(true,  "abc123", "/var/lib/smtpservercli",                       true,  "/var/lib/smtpservercli")]
+        [TestCase(true,  "abc123", "/var/lib/smtpservercli:/var/lib/other",        true,  "/var/lib/smtpservercli")]
+        [TestCase(true,  "abc123", null,                                           true,  null)]
+        [TestCase(true,  null,     "/var/lib/smtpservercli",                       false, null)]
+        [TestCase(false, "abc123", "/var/lib/smtpservercli",                       false, null)]
+        public void AServiceIsWhatSystemdStarted(Boolean OnLinux, String? InvocationId, String? StateDirectory, Boolean IsService, String? Expected)
+        {
+
+            var service = SystemdService.Of(name => name switch {
+                                                        "INVOCATION_ID"    => InvocationId,
+                                                        "STATE_DIRECTORY"  => StateDirectory,
+                                                        _                  => null
+                                                    },
+                                            OnLinux);
+
+            Assert.Multiple(() => {
+                Assert.That(service.IsService,       Is.EqualTo(IsService));
+                Assert.That(service.StateDirectory,  Is.EqualTo(Expected));
+            });
+
+        }
+
+        private async Task<SMTPServerInstance> FirstStartUnder(SystemdService Service)
+        {
+
+            var server = new SMTPServerInstance(new ServerSettings {
+                                                    Hostname         = "mail.example.org",
+                                                    Port             = 0,
+                                                    SubmissionPort   = 0,
+                                                    ImplicitTlsPort  = 0,
+                                                    SSHEnabled       = false,
+                                                    Service          = Service,
+                                                    ConfigDirectory  = Path.Combine(directory, "config"),
+                                                    MailStoragePath  = Path.Combine(directory, "mailstore"),
+                                                    ConsoleLogLevel  = null
+                                                },
+                                                new CLILogger(null));
+
+            await server.Start();
+
+            return server;
+
+        }
+
+        /// <summary>
+        /// Under systemd the banner goes into the journal, which the groups adm
+        /// and systemd-journal read and which is kept for months: the password a
+        /// first start made up goes into first-start.txt of the state directory,
+        /// for the service alone - and the banner says where.
+        /// </summary>
+        [Test]
+        public async Task UnderSystemd_TheFirstPasswordGoesIntoAFile_NotIntoTheJournal()
+        {
+
+            var state = Directory.CreateDirectory(Path.Combine(directory, "state")).FullName;
+
+            await using var server = await FirstStartUnder(new SystemdService(true, state));
+
+            var password  = server.FirstAccountPassword!;
+            var file      = Path.Combine(state, FirstStartFile.Name);
+            var banner    = Banner.Lines(server);
+
+            Assert.Multiple(() => {
+
+                Assert.That(password,                    Is.Not.Null);
+                Assert.That(server.FirstStartFile,       Is.EqualTo(file));
+                Assert.That(File.ReadAllText(file),      Does.Contain($"password  {password}").And.Contain("user      admin"));
+                Assert.That(banner,                      Has.None.Contains(password), "the password went into the journal");
+                Assert.That(banner,                      Has.Some.Contains("sudo cat"));
+                // The path on a line of its own where it is long, as a temporary one is.
+                Assert.That(banner,                      Has.Some.Contains(file));
+
+                if (!OperatingSystem.IsWindows())
+                    Assert.That(File.GetUnixFileMode(file), Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite));
+
+            });
+
+        }
+
+        /// <summary>
+        /// Where the file cannot be written, the password is shown nowhere - and
+        /// the banner says how to give the account one.
+        /// </summary>
+        [Test]
+        public async Task UnderSystemd_AFileThatCannotBeWritten_LeavesThePasswordUnshown()
+        {
+
+            await using var server = await FirstStartUnder(new SystemdService(true, Path.Combine(directory, "no", "such", "directory")));
+
+            var banner = Banner.Lines(server);
+
+            Assert.Multiple(() => {
+                Assert.That(server.FirstStartFile,         Is.Null);
+                Assert.That(server.FirstStartFileProblem,  Does.Contain(FirstStartFile.Name));
+                Assert.That(banner,                        Has.None.Contains(server.FirstAccountPassword!));
+                Assert.That(banner,                        Has.Some.Contains("user passwd admin"));
+            });
+
+        }
+
+        /// <summary>
+        /// At a terminal, the banner shows the password - once - and writes no file.
+        /// </summary>
+        [Test]
+        public async Task AtATerminal_TheBannerShowsTheFirstPassword()
+        {
+
+            await using var server = await FirstStartUnder(SystemdService.None);
+
+            Assert.Multiple(() => {
+                Assert.That(server.FirstStartFile,  Is.Null);
+                Assert.That(Banner.Lines(server),   Has.Some.Contains($"password '{server.FirstAccountPassword}'"));
+                Assert.That(Directory.EnumerateFiles(directory, FirstStartFile.Name, SearchOption.AllDirectories), Is.Empty);
+            });
+
+        }
+
+        #endregion
+
         #region The units
 
         private static List<String> Unit(params String[] Arguments)

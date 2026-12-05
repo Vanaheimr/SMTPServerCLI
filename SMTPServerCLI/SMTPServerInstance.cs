@@ -99,6 +99,18 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// <summary>The password made up at the first start, to be shown once; null on any other.</summary>
         public String?                 FirstAccountPassword     { get; private set; }
 
+        /// <summary>
+        /// Under systemd, the file the first start wrote that password to - in
+        /// place of the banner, which goes into the journal; null elsewhere.
+        /// </summary>
+        public String?                 FirstStartFile           { get; private set; }
+
+        /// <summary>
+        /// Under systemd, why that file could not be written - the password is
+        /// then shown nowhere; null where it was, or where it was not needed.
+        /// </summary>
+        public String?                 FirstStartFileProblem    { get; private set; }
+
         /// <summary>What the first start had to generate, line by line, for the banner.</summary>
         public List<String>            Generated                { get; } = [];
 
@@ -194,8 +206,36 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             // Before the server is made: Hermod writes a users.txt without
             // accounts where it finds none - a server nobody can submit to -
             // and leaves one it finds alone.
-            if (Users.CreateWithFirstAccount(FirstAccountName, out var password))
+            if (Users.CreateWithFirstAccount(FirstAccountName, out var password) && password is not null)
+            {
+
                 FirstAccountPassword = password;
+
+                // Under systemd the banner goes into the journal, readable by
+                // the groups adm and systemd-journal, and kept for months: the
+                // password goes into a file of the service's own instead.
+                var service = Settings.Service ?? SystemdService.Current;
+
+                if (service.IsService)
+                {
+
+                    var directory = service.StateDirectory ?? Settings.ConfigDirectory;
+
+                    try
+                    {
+                        FirstStartFile = Systemd.FirstStartFile.Write(directory,
+                                                                      FirstAccountName,
+                                                                      password,
+                                                                      Settings.SSHEnabled ? Settings.SSHPort : null);
+                    }
+                    catch (Exception e)
+                    {
+                        FirstStartFileProblem = $"{Path.Combine(directory, Systemd.FirstStartFile.Name)}: {e.Message}";
+                    }
+
+                }
+
+            }
 
             #endregion
 

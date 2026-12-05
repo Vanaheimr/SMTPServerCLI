@@ -141,7 +141,23 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 said.AddRange(Server.Generated.Select(what => $"  {what}"));
             }
 
-            if (AtStart && Server.FirstAccountPassword is String password)
+            if (AtStart && Server.FirstStartFile is String file)
+            {
+                // Under systemd: the banner goes into the journal, the password does not.
+                said.Add($"There were no accounts, so one was made up for you: user '{SMTPServerInstance.FirstAccountName}'.");
+                said.Add($"  Its password is not in the journal. Read it once, then delete the file:");
+                said.Add($"    sudo cat {file}");
+                said.Add($"  'user passwd {SMTPServerInstance.FirstAccountName}' changes it, 'user add <name>' adds another.");
+            }
+
+            else if (AtStart && Server.FirstStartFileProblem is String problem)
+            {
+                said.Add($"There were no accounts, so one was made up: user '{SMTPServerInstance.FirstAccountName}'. Its password could");
+                said.Add($"  not be written to {problem}");
+                said.Add($"  It is not in the journal either. 'user passwd {SMTPServerInstance.FirstAccountName}' over SSH gives it one you know.");
+            }
+
+            else if (AtStart && Server.FirstAccountPassword is String password)
             {
                 said.Add($"There were no accounts, so one was made up for you, shown this once:");
                 said.Add($"  user '{SMTPServerInstance.FirstAccountName}', password '{password}'");

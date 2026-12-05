@@ -63,6 +63,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// </summary>
         public Systemd.SystemdSockets?     HandedOverSockets  { get; set; }
 
+        /// <summary>
+        /// Whether systemd started the server, and its state directory: null
+        /// for what the environment says. Settable for the tests.
+        /// </summary>
+        public Systemd.SystemdService?     Service            { get; set; }
+
         /// <summary>Domains delivered locally, in the order given. "localhost" and "localhost.localdomain" are always added.</summary>
         public List<String>     LocalDomains              { get; set; } = [.. Configuration.LocalDomains];
 
