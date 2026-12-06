@@ -134,7 +134,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
             yield return  "ProtectKernelTunables=yes";
             yield return  "ProtectKernelModules=yes";
             yield return  "ProtectControlGroups=yes";
-            yield return  "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX";
+            // AF_NETLINK: .NET reads the network interfaces through it, and
+            // the DNS client asks them for its name servers - without it the
+            // server dies at its start, "Address family not supported".
+            yield return  "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK";
             yield return  "LockPersonality=yes";
             yield return  "";
             yield return  "[Install]";

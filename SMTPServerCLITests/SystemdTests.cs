@@ -479,6 +479,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                 Assert.That(unit,       Does.Contain("StateDirectory=smtpservercli"));
                 Assert.That(unit,       Does.Contain("DynamicUser=yes"));
                 Assert.That(unit,       Does.Contain("AmbientCapabilities=CAP_NET_BIND_SERVICE"));
+                Assert.That(unit,       Does.Contain("Type=notify"));
+                // .NET reads the network interfaces over netlink: without it, the server dies at its start.
+                Assert.That(unit.Single(line => line.StartsWith("RestrictAddressFamilies=")).Split('=')[1].Split(' '),
+                            Does.Contain("AF_NETLINK"));
             });
 
             Assert.That(Unit("--systemd-unit"), Does.Not.Contain("AmbientCapabilities=CAP_NET_BIND_SERVICE"), "2525 and the others need none");
