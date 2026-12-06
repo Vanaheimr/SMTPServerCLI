@@ -50,6 +50,8 @@ jobs:
       # master, not at the gitlinks.
       - name: Hermod and Styx at their newest master
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           for library in Hermod Styx; do
@@ -57,7 +59,11 @@ jobs:
               git -C libs/$library fetch --quiet origin master
               git -C libs/$library checkout --quiet --detach FETCH_HEAD
               newest="$(git -C libs/$library rev-parse --short=8 HEAD)"
-              behind="$(git -C libs/$library rev-list --count $pinned..HEAD)"
+              # The submodules are checked out shallow: rev-list would see
+              # one commit. GitHub counts on the whole history.
+              behind="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/Vanaheimr/$library/compare/$pinned...$newest" 2>/dev/null |
+                         sed -n 's/^  "ahead_by": *\([0-9]*\).*/\1/p')"
+              behind="${behind:-?}"
               echo "$library: pinned $pinned, newest $newest ($behind commits ahead)"
               echo "- **$library**: pinned \`$pinned\`, tested \`$newest\` ($behind commits ahead)" >> "$GITHUB_STEP_SUMMARY"
           done
