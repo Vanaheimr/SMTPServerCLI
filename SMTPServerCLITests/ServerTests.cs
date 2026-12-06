@@ -202,6 +202,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
             var tabQ     = (await cli.Suggest("qu")).        Select(s => s.Suggestion);
             var tabUser  = (await cli.Suggest("user passwd")).Select(s => s.Suggestion);
+            var tabPin   = (await cli.Suggest("user pi")).   Select(s => s.Suggestion);
             var tabLog   = (await cli.Suggest("log d")).     Select(s => s.Suggestion);
 
             Assert.Multiple(() => {
@@ -217,6 +218,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                 Assert.That(who.Single(),                        Does.StartWith("Nobody is signed in over SSH"));
                 Assert.That(tabQ,                                Is.EquivalentTo(new[] { "queue", "quit" }));
                 Assert.That(tabUser,                             Is.EquivalentTo(new[] { "user passwd admin", "user passwd bob" }));
+                Assert.That(tabPin,                              Is.EquivalentTo(new[] { "user pin" }));
                 Assert.That(tabLog,                              Is.EquivalentTo(new[] { "log debug" }));
             });
 

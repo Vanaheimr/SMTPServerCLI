@@ -190,6 +190,66 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         }
 
+        /// <summary>
+        /// pin writes a thumbprint down as the file keeps it - the password stays - and refuses
+        /// what is no thumbprint, an account there is not, and a certificate another account has.
+        /// </summary>
+        [Test]
+        public async Task PinAndUnpinChangeTheThumbprintsAlone()
+        {
+
+            var users = new UsersFile(UsersPath);
+
+            users.CreateWithFirstAccount("admin", out var password);
+            users.SetPassword("bob", "pw", MustExist: false);
+
+            using var certificate = SelfSigned("CN=whoever");
+
+            var sha256  = certificate.GetCertHashString(HashAlgorithmName.SHA256);
+            var colons  = String.Join(":", Enumerable.Range(0, sha256.Length / 2).Select(i => sha256.Substring(i * 2, 2).ToLowerInvariant()));
+
+            Assert.Multiple(() => {
+                Assert.That(users.Pin("admin",  colons),                     Is.Null);
+                Assert.That(users.Pin("admin",  sha256),                     Does.Contain("already"));
+                Assert.That(users.Pin("bob",    certificate.Thumbprint),     Is.Null, "the SHA-1 is another thumbprint");
+                Assert.That(users.Pin("bob",    sha256),                     Does.Contain("pinned for 'admin'"));
+                Assert.That(users.Pin("nobody", sha256),                     Does.Contain("no account"));
+                Assert.That(users.Pin("admin",  "abc"),                      Does.Contain("is no thumbprint"));
+                Assert.That(users.Read()[0].CertificateThumbprints,          Is.EqualTo(new[] { sha256 }));
+            });
+
+            var store = new PinnedCertificateUserStore(users);
+
+            Assert.That((await store.GetUserByCertificateAsync(certificate))?.Username, Is.EqualTo("admin"));
+            Assert.That(await store.ValidatePasswordAsync("admin", password!),          Is.True, "the password stays");
+
+            Assert.Multiple(() => {
+                Assert.That(users.Unpin("admin", colons.ToUpperInvariant()), Is.Null);
+                Assert.That(users.Unpin("admin", sha256),                    Does.Contain("has no certificate"));
+                Assert.That(users.Read()[0].CertificateThumbprints,          Is.Empty);
+            });
+
+            Assert.That((await store.GetUserByCertificateAsync(certificate))?.Username, Is.EqualTo("bob"), "by its SHA-1");
+
+        }
+
+        /// <summary>
+        /// "*" - any certificate, in files of older Hermod versions - is unpinned like a thumbprint.
+        /// </summary>
+        [Test]
+        public void AStarCanBeUnpinned()
+        {
+
+            File.WriteAllLines(UsersPath, [ "certonly::::::*" ]);
+
+            var users = new UsersFile(UsersPath);
+
+            Assert.That(users.Unpin("certonly", "*"),                Is.Null);
+            Assert.That(users.Read()[0].CertificateThumbprints,      Is.Empty);
+            Assert.That(File.ReadAllLines(UsersPath),                Is.EqualTo(new[] { "certonly::::::" }));
+
+        }
+
         private static X509Certificate2 SelfSigned(String Subject)
         {
             using var rsa = RSA.Create(2048);

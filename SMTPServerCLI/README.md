@@ -124,6 +124,8 @@ the outbound queue on disk for the next start.
 | `user add <name> [<password>]` | Adds an account. Without a password, one is generated and shown once. |
 | `user passwd <name> [<password>]` | Gives an account a new password. Without a password, one is generated and shown once. |
 | `user remove <name>` | Removes an account. |
+| `user pin <name> <thumbprint>` | Lets a client certificate authenticate the account with `AUTH EXTERNAL`. The thumbprint is SHA-1 or SHA-256 hex, with or without colons; openssl's whole output line is fine too. |
+| `user unpin <name> <thumbprint>` | Unpins it again. `*` removes the "any certificate" of older files. |
 | `queue [list]` | Lists what waits to go out, including deferred mail, with its next attempt and last error. |
 | `queue failed` | Lists what gave up (the newest 50). |
 | `queue show <id>` | Shows one queue entry in full: envelope, subject, attempts, remote MX and its last answer. Tab completes the id, and a unique prefix is enough. |
@@ -222,9 +224,25 @@ A client certificate authenticates an account only if its **thumbprint**
 (SHA-1 or SHA-256) is listed for that account. The CLI checks this with
 [`PinnedCertificateUserStore`](PinnedCertificateUserStore.cs), which reads the
 thumbprints the same way `user list` shows them; Hermod's own store does the
-same since Hermod #104. (`AUTH EXTERNAL` is not usable yet anyway, because the
-server does not request a client certificate. See the limitations in the
-[operational guide](../README.md#production-readiness--limitations).)
+same since Hermod #104. Neither the certificate's name nor a CA counts: the
+TLS handshake proves only that the client holds the key of exactly this
+certificate.
+
+To let a client sign in with its certificate (`AUTH EXTERNAL`), take its
+fingerprint and pin it at the command line:
+
+```bash
+openssl x509 -in client.pem -noout -fingerprint -sha256
+```
+
+```text
+user pin alice sha256 Fingerprint=3F:9A:...:C2
+```
+
+The server asks every TLS client for a certificate (STARTTLS and implicit
+TLS), but does not require one: a client without a certificate goes on as
+before, and is simply not offered `EXTERNAL`. A certificate is checked at
+`AUTH`, not in the handshake, so an expired one is refused there with `535`.
 
 Generated passwords are the safer choice. A password typed after `user add` or
 `user passwd` stays in the command line's history until the server stops.

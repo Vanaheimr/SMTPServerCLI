@@ -110,15 +110,21 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             lock (padlock)
             {
 
-                if (!File.Exists(Path))
-                    return [];
-
-                return [.. File.ReadAllLines(Path).
-                                Select(Parse).
-                                Where (account => account is not null).
-                                Cast<UserAccount>()];
-
+                return ReadUnlocked();
             }
+        }
+
+        private IReadOnlyList<UserAccount> ReadUnlocked()
+        {
+
+            if (!File.Exists(Path))
+                return [];
+
+            return [.. File.ReadAllLines(Path).
+                            Select(Parse).
+                            Where (account => account is not null).
+                            Cast<UserAccount>()];
+
         }
 
         #endregion
@@ -239,6 +245,85 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+        #region Pin(Name, Thumbprint) / Unpin(Name, Thumbprint)
+
+        /// <summary>
+        /// Let a client certificate authenticate an account with SASL EXTERNAL: write its
+        /// thumbprint down for the account. Its password stays what it was.
+        /// </summary>
+        /// <param name="Name">The account's name.</param>
+        /// <param name="Thumbprint">The certificate's SHA-1 or SHA-256 thumbprint, in hex, with or without colons.</param>
+        /// <returns>Null when done, or why not.</returns>
+        public String? Pin(String  Name,
+                           String  Thumbprint)
+        {
+
+            if (NormalizeThumbprint(Thumbprint) is not String thumbprint)
+                return $"'{Thumbprint}' is no thumbprint: 40 hex digits (SHA-1) or 64 (SHA-256), with or without colons.";
+
+            return ChangeThumbprints(Name, thumbprints => {
+
+                if (thumbprints.Contains(thumbprint, StringComparer.OrdinalIgnoreCase))
+                    return (thumbprints, $"'{Name}' has this certificate pinned already.");
+
+                // Another account with it would make whoever holds the key either of them.
+                var holder = ReadUnlocked().FirstOrDefault(account => !account.Name.Equals(Name, StringComparison.OrdinalIgnoreCase) &&
+                                                                      account.CertificateThumbprints.Contains(thumbprint, StringComparer.OrdinalIgnoreCase));
+
+                return holder is not null
+                           ? (thumbprints, $"The certificate is pinned for '{holder.Name}' already; one certificate is one account.")
+                           : ([ .. thumbprints, thumbprint ], null);
+
+            });
+
+        }
+
+        /// <summary>
+        /// No longer let a client certificate authenticate an account. "*" removes the "any
+        /// certificate" older files may hold, which this server ignores.
+        /// </summary>
+        /// <param name="Name">The account's name.</param>
+        /// <param name="Thumbprint">The thumbprint, as it was pinned or as SHA-1/SHA-256 hex; or "*".</param>
+        /// <returns>Null when done, or why not.</returns>
+        public String? Unpin(String  Name,
+                             String  Thumbprint)
+        {
+
+            var thumbprint = Thumbprint == "*" ? "*" : NormalizeThumbprint(Thumbprint) ?? Thumbprint;
+
+            return ChangeThumbprints(Name, thumbprints =>
+                       thumbprints.Contains(thumbprint, StringComparer.OrdinalIgnoreCase)
+                           ? ([ .. thumbprints.Where(pinned => !pinned.Equals(thumbprint, StringComparison.OrdinalIgnoreCase)) ], null)
+                           : (thumbprints, $"'{Name}' has no certificate '{Thumbprint}' pinned."));
+
+        }
+
+        #endregion
+
+        #region (static) NormalizeThumbprint(Thumbprint)
+
+        /// <summary>
+        /// A thumbprint as the file holds it - upper-case hex, no colons, no spaces - or null
+        /// where it is neither a SHA-1 (40 digits) nor a SHA-256 (64) one. Takes what openssl
+        /// prints: "openssl x509 -in client.pem -noout -fingerprint -sha256".
+        /// </summary>
+        /// <param name="Thumbprint">A thumbprint, perhaps after "sha256 Fingerprint=".</param>
+        public static String? NormalizeThumbprint(String Thumbprint)
+        {
+
+            var hex = Thumbprint[(Thumbprint.LastIndexOf('=') + 1)..].
+                          Replace(":", "").
+                          Replace(" ", "").
+                          ToUpperInvariant();
+
+            return hex.Length is 40 or 64 && hex.All(Char.IsAsciiHexDigit)
+                       ? hex
+                       : null;
+
+        }
+
+        #endregion
+
         #region (static) MakeUpPassword()
 
         /// <summary>
@@ -250,6 +335,44 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+
+        #region (private) ChangeThumbprints(Name, Change)
+
+        /// <summary>
+        /// Change the thumbprints of an account, and nothing else of its line.
+        /// </summary>
+        /// <param name="Name">The account's name.</param>
+        /// <param name="Change">The new thumbprints from the old ones, or why not.</param>
+        /// <returns>Null when done, or why not.</returns>
+        private String? ChangeThumbprints(String                                                Name,
+                                          Func<String[], (String[] Thumbprints, String? Refused)>  Change)
+        {
+            lock (padlock)
+            {
+
+                var lines  = File.Exists(Path) ? File.ReadAllLines(Path).ToList() : [];
+                var index  = lines.FindIndex(line => Parse(line)?.Name.Equals(Name, StringComparison.OrdinalIgnoreCase) == true);
+
+                if (index < 0)
+                    return $"There is no account '{Name}'.";
+
+                var (thumbprints, refused) = Change(Parse(lines[index])!.CertificateThumbprints);
+
+                if (refused is not null)
+                    return refused;
+
+                var parts  = lines[index].Split(':');
+                parts[6]   = String.Join(",", thumbprints);
+                lines[index] = String.Join(":", parts);
+
+                Write(lines);
+
+                return null;
+
+            }
+        }
+
+        #endregion
 
         #region (private static) Parse(Line)
 

@@ -146,7 +146,7 @@ Implemented in `SmtpAuthManager.cs` and the `*AuthHandler.cs` handlers per [RFC 
 | `PLAIN` | [RFC 4616](https://www.rfc-editor.org/rfc/rfc4616) | yes | Rejected in cleartext (`538`) |
 | `LOGIN` | draft-murchison-sasl-login | yes | Rejected in cleartext |
 | `SCRAM-SHA-256` | [RFC 7677](https://www.rfc-editor.org/rfc/rfc7677) | no | Password never transmitted; mutual auth |
-| `EXTERNAL` | [RFC 4422](https://www.rfc-editor.org/rfc/rfc4422) | yes | Uses the TLS client certificate, matched to an account only by a pinned thumbprint — but the server does not request one in the handshake (`ClientCertificateRequired = false`), and a TLS client sends a certificate only when asked, so it is not usable yet |
+| `EXTERNAL` | [RFC 4422](https://www.rfc-editor.org/rfc/rfc4422) | yes | Uses the TLS client certificate, matched to an account only by a pinned thumbprint (`user pin`). The server asks every TLS client for a certificate but does not require one, and offers `EXTERNAL` only to a client that presented one |
 
 - Submission ports (587, 465) require authentication before a message is
   accepted, by `DATA` or `BDAT` (RFC 6409).
@@ -613,7 +613,7 @@ await sender.SendAsync(new EMailEnvelop(b) { Priority = 4 });   // MT-PRIORITY=4
 | 2156 | Message importance (`Importance`) | ✅ header-level, build + parse |
 | 4954 | SMTP AUTH | ✅ |
 | 4616 / 7677 | PLAIN / SCRAM-SHA-256 | ✅ |
-| 4422 | EXTERNAL | ⚠️ implemented, pinned thumbprints only; no client certificate is requested |
+| 4422 | EXTERNAL | ✅ by the TLS client certificate, pinned thumbprints only |
 | 6409 | Message submission | ✅ auth required on 587/465 for `DATA` and `BDAT` |
 | 8689 | REQUIRETLS | ✅ on `MAIL FROM`, for `MailSender`, and on relay |
 | 7505 | Null MX | ✅ immediate bounce |
@@ -838,7 +838,8 @@ server's prompt — and read the *Show original* →
    networks block outbound 25 — you then need a smarthost).
 4. **Static IP with matching PTR** (see DNS guide) and not on any blocklist.
 5. **Accounts:** keep the generated `admin` password or set a new one with
-   `user passwd admin`; add one per sending client with `user add <name>`. Rotate
+   `user passwd admin`; add one per sending client with `user add <name>`, or
+   pin its client certificate with `user pin <name> <thumbprint>`. Rotate
    DKIM keys periodically (a new `--dkim-selector` gets a new key pair).
 6. **Monitor** the queue (`status`, `queue`), the logs, and DMARC/TLS reports.
 
@@ -859,10 +860,6 @@ Honest list of what stands between this and a production Internet MX:
   have not been fuzzed or reviewed for DoS/injection.
 - **Operational gaps** — no mail-loop/`Received`-hop-count limit,
   no metrics/alerting; queue durability is not battle-tested.
-- **`AUTH EXTERNAL` is not usable yet** — the server does not request a client
-  certificate in the TLS handshake, and a TLS client sends one only in answer to
-  such a request (RFC 5246 §7.4.6, RFC 8446 §4.4.2), so no certificate ever
-  arrives.
 - **Header internationalization** (RFC 2047 encoded-words / RFC 6532) is only
   partially handled.
 

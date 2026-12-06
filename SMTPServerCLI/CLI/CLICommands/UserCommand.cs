@@ -27,7 +27,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
     /// <summary>
     /// The accounts that may submit and relay mail: list them, add one, give
-    /// one a new password, remove one.
+    /// one a new password, remove one, pin a client certificate to one.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -53,7 +53,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// </summary>
         public static readonly String CommandName = nameof(UserCommand)[..^7].ToLowerFirstChar();
 
-        private static readonly String[] subcommands = [ "list", "add", "passwd", "remove" ];
+        private static readonly String[] subcommands = [ "list", "add", "passwd", "remove", "pin", "unpin" ];
 
         #endregion
 
@@ -70,8 +70,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             if (!SMTPCLI.Is(CommandName, Arguments[0]))
                 return [];
 
-            var needsAccount = Arguments[1].Equals("passwd", StringComparison.OrdinalIgnoreCase) ||
-                               Arguments[1].Equals("remove", StringComparison.OrdinalIgnoreCase);
+            var needsAccount = Arguments[1].ToLowerInvariant() is "passwd" or "remove" or "pin" or "unpin";
 
             if (Arguments.Length == 2)
                 return needsAccount
@@ -80,6 +79,20 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             if (Arguments.Length == 3 && needsAccount)
                 return SMTPCLI.CompleteWord($"{CommandName} {Arguments[1].ToLowerInvariant()}", Arguments[2], Names());
+
+            // What can be unpinned is what is pinned.
+            if (Arguments[1].Equals("unpin", StringComparison.OrdinalIgnoreCase) && Arguments.Length is 3 or 4)
+            {
+
+                var pinned = cli.Server.Users.Read().
+                                 FirstOrDefault(account => account.Name.Equals(Arguments[2], StringComparison.OrdinalIgnoreCase))?.
+                                 CertificateThumbprints ?? [];
+
+                return Arguments.Length == 3
+                           ? SMTPCLI.CompleteNext($"{CommandName} unpin {Arguments[2]}", pinned)
+                           : SMTPCLI.CompleteWord($"{CommandName} unpin {Arguments[2]}", Arguments[3], pinned);
+
+            }
 
             return [];
 
@@ -153,6 +166,30 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                 }
 
+                case "pin"   when Arguments.Length >= 4:
+                case "unpin" when Arguments.Length >= 4:
+                {
+
+                    // What openssl prints - "sha256 Fingerprint=AB:CD:..." - is two words.
+                    var name        = Arguments[2];
+                    var thumbprint  = String.Join(" ", Arguments[3..]);
+                    var refused     = what == "pin"
+                                          ? users.Pin  (name, thumbprint)
+                                          : users.Unpin(name, thumbprint);
+
+                    if (refused is not null)
+                        return [ refused ];
+
+                    cli.Server.Logger.Log(LogLevel.Info, what == "pin"
+                                                             ? $"{cli.Who} pinned a client certificate for the account '{name}'."
+                                                             : $"{cli.Who} unpinned a client certificate of the account '{name}'.");
+
+                    return what == "pin"
+                               ? [ $"The certificate authenticates '{name}' with AUTH EXTERNAL now, once a client presents it in the TLS handshake." ]
+                               : [ $"The certificate no longer authenticates '{name}'. A session it is signed in to right now stays signed in until it ends." ];
+
+                }
+
                 default:
                     return [ $"Usage: {Help()}" ];
 
@@ -166,8 +203,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         public override String Help()
 
-            => $"{CommandName} [list | add <name> [<password>] | passwd <name> [<password>] | remove <name>] - " +
-                "the accounts that may submit and relay; without a password one is made up";
+            => $"{CommandName} [list | add <name> [<password>] | passwd <name> [<password>] | remove <name> | " +
+                "pin <name> <thumbprint> | unpin <name> <thumbprint>] - " +
+                "the accounts that may submit and relay; without a password one is made up; " +
+                "a pinned client certificate (SHA-1 or SHA-256 thumbprint) authenticates with AUTH EXTERNAL";
 
         #endregion
 
