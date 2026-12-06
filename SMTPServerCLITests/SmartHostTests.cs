@@ -234,6 +234,52 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
         #endregion
 
 
+        #region ABounceForALocalSender_StaysHere()
+
+        /// <summary>
+        /// The smarthost refuses the recipient for good: the bounce goes to the
+        /// sender, postmaster@example.com - one of this server's own domains -
+        /// and lands in its own mail store, not at the smarthost again, nor at
+        /// an MX that is this server.
+        /// </summary>
+        [Test]
+        [CancelAfter(60_000)]
+        public async Task ABounceForALocalSender_StaysHere(CancellationToken CancellationToken)
+        {
+
+            // The relay is the final stop for example.net alone: it does not
+            // relay to example.org for anybody unknown.
+            await using var relay   = await Start("relay",  settings => settings.LocalDomains = [ "example.net" ]);
+            await using var sender  = await Start("sender", settings => {
+                                                                settings.LocalDomains  = [ "example.com" ];
+                                                                settings.SmartHost     = "relay.test";
+                                                                settings.SmartHostPort = relay.Settings.Port;
+                                                            });
+
+            using var cli = new SMTPCLI(sender);
+
+            await cli.Execute("testmail bob@example.org postmaster@example.com", CancellationToken);
+
+            // Stored, and done with: the queue is empty once the bounce is in
+            // the store, and the store holds it whole.
+            while (!MailboxCommand.Messages(sender).Any() ||
+                   await sender.MailQueue.GetQueueLengthAsync(CancellationToken) > 0)
+                await Task.Delay(100, CancellationToken);
+
+            var bounce = await File.ReadAllTextAsync(MailboxCommand.Messages(sender).Single(), CancellationToken);
+
+            Assert.Multiple(() => {
+                Assert.That(bounce,                          Does.Contain("Return-Path: <>"));
+                Assert.That(bounce,                          Does.Contain("X-Envelope-To: postmaster@example.com"));
+                Assert.That(bounce,                          Does.Contain("bob@example.org"));
+                Assert.That(MailboxCommand.Messages(relay),  Is.Empty, "the bounce went to the smarthost");
+            });
+
+        }
+
+        #endregion
+
+
         #region (private static) FreePort()
 
         private static UInt16 FreePort()

@@ -34,8 +34,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
     /// <remarks>
     /// The quickest answer to "does mail from here arrive, and does it pass?":
     /// send one to a mailbox at a large provider and read SPF, DKIM and DMARC
-    /// off its "show original". Mail for a local domain is refused here, since
-    /// the queue only knows the way out.
+    /// off its "show original". Mail for a local domain is refused here: it
+    /// would be stored here, and tell nothing about the way out.
     /// </remarks>
     /// <param name="CLI">The command line.</param>
     public class TestmailCommand(SMTPCLI CLI) : ACLICommand<SMTPCLI>(CLI),
@@ -87,7 +87,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 return [ $"'{fromText}' is no e-mail address." ];
 
             if (SMTPServerInstance.LocalDomains(settings.LocalDomains).Contains(to.Domain.TrimEnd('.').ToLowerInvariant()))
-                return [ $"{to.Domain} is a local domain: mail for it is stored here, and the queue only knows the way out. " +
+                return [ $"{to.Domain} is a local domain: mail for it is stored here, which tells nothing about the way out. " +
                           "Send to a mailbox elsewhere." ];
 
             var mail = new TextEMailBuilder {

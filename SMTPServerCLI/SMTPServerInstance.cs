@@ -386,6 +386,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                          rateLimitConfig:  rateLimitConfig
                      );
 
+            // A bounce, a DSN or a report for one of this server's own
+            // domains - to its own postmaster, say - goes into its own mail
+            // store, not out to a smarthost or to an MX that is this server.
+            QueueProcessor.LocalDelivery = server.LocalDelivery;
+
             await QueueProcessor.StartAsync(stopping.Token);
 
             if (TlsRptService is not null)
