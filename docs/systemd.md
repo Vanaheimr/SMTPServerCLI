@@ -236,3 +236,15 @@ The server does not use libsystemd. It reads what sd_listen_fds(3) reads:
 CI starts the server under `systemd-socket-activate` on Debian 13, which hands
 over sockets the way systemd does, and checks that every SMTP port greets from
 a socket it was handed and that SIGTERM ends it with 0.
+
+CI also installs both units under a real systemd - PID 1 of a Debian 13
+container - with [systemd-unit.sh](../.github/scripts/systemd-unit.sh), with
+and without the socket unit. It checks that `systemctl start` returns once the
+server said `READY=1` and the port greets at once, that the status line is
+there, that `first-start.txt` is 0600 and its password not in the journal, and
+that `systemctl stop` ends the server with 0. Locally, with Docker:
+
+```
+dotnet publish SMTPServerCLI --configuration Release --runtime linux-x64 --self-contained true --output publish/smtpservercli
+bash .github/scripts/systemd-unit.sh publish/smtpservercli
+```

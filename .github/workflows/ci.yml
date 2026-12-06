@@ -239,3 +239,33 @@ jobs:
         with:
           name: test-results-${{ matrix.leg }}
           path: artifacts/*.trx
+
+  # ---------------------------------------------------------------------------
+  # The units --systemd-unit and --systemd-socket write, under a real systemd:
+  # PID 1 of a Debian 13 container. systemd-socket-activate above hands over
+  # sockets, but applies nothing else of a unit - its sandboxing, Type=notify,
+  # DynamicUser=, StateDirectory=. A unit whose RestrictAddressFamilies= left
+  # out AF_NETLINK killed the server at every start, and passed there.
+  #
+  # On the Ubuntu runner itself, not in a job container: the container with
+  # systemd needs --privileged and the host's cgroups. The server goes in
+  # self-contained, so the container needs no .NET.
+  # ---------------------------------------------------------------------------
+  systemd-unit:
+    runs-on: ubuntu-latest
+    steps:
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Publish the server (self-contained, linux-x64)
+        run: dotnet publish SMTPServerCLI --configuration Release --runtime linux-x64 --self-contained true --output publish/smtpservercli
+
+      - name: The units work under systemd (Debian 13)
+        timeout-minutes: 10
+        run: bash .github/scripts/systemd-unit.sh publish/smtpservercli
