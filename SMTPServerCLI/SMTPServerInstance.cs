@@ -162,6 +162,16 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             Directory.CreateDirectory(Settings.ConfigDirectory);
             Directory.CreateDirectory(Settings.MailStoragePath);
 
+            // The machine's name servers, read from its network configuration -
+            // which a process may be forbidden to read: under a unit whose
+            // RestrictAddressFamilies= leaves out AF_NETLINK, .NET cannot list
+            // the network interfaces. The server starts all the same, but MX,
+            // SPF, DKIM, DMARC and DANE ask nobody, and every delivery waits.
+            if (DNSClient.DNSServers.Count == 0)
+                Logger.Log(LogLevel.Warning, "This server knows no name servers: the network configuration named none, or could not be read " +
+                                             "(under systemd: does RestrictAddressFamilies= allow AF_NETLINK?). MX, SPF, DKIM and DMARC " +
+                                             "cannot be looked up, and mail to other servers stays in the queue.");
+
             #region TLS certificate - the one given, or a self-signed one generated on the first start
 
             if (Settings.CertificatePath is String given)

@@ -70,11 +70,17 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             var logger = new CLILogger(settings.ConsoleLogLevel);
 
-            await using var server = new SMTPServerInstance(settings, logger);
+            // Made inside the try as well: what fails while the server is put
+            // together - before it starts - is said and ends with 1 like any
+            // other start that failed. Thrown out of Main, it was an unhandled
+            // exception, which .NET ends with abort(): SIGABRT and a core dump,
+            // and under systemd a "crash" instead of a reason.
+            SMTPServerInstance? created = null;
 
             try
             {
-                await server.Start();
+                created = new SMTPServerInstance(settings, logger);
+                await created.Start();
             }
             catch (Exception e)
             {
@@ -104,9 +110,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 if (settings.ConsoleLogLevel == LogLevel.Debug)
                     Console.Error.WriteLine(e);
 
+                if (created is not null)
+                    await created.DisposeAsync();
+
                 return 1;
 
             }
+
+            await using var server = created;
 
             #endregion
 
