@@ -1,7 +1,7 @@
-name: Nightly against the newest Hermod and Styx
+name: Nightly against the newest libraries
 
-# CI asks whether the server works with the Hermod and Styx this repository
-# pins. This asks whether it still works with what they are about to become:
+# CI asks whether the server works with the Hermod, Styx and
+# MetrologicalCBOR.NET (which Styx is built on) this repository pins. This asks whether it still works with what they are about to become:
 # their master, every night. A red run here is an API that changed under the
 # server - a renamed type, a port that became an IPPort - found the night it
 # happened, not on the day somebody advances the submodules.
@@ -48,13 +48,13 @@ jobs:
 
       # The only difference to CI: the libraries at the newest commit of their
       # master, not at the gitlinks.
-      - name: Hermod and Styx at their newest master
+      - name: The libraries at their newest master
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          for library in Hermod Styx; do
+          for library in Hermod Styx MetrologicalCBOR.NET; do
               pinned="$(git -C libs/$library rev-parse --short=8 HEAD)"
               git -C libs/$library fetch --quiet origin master
               git -C libs/$library checkout --quiet --detach FETCH_HEAD

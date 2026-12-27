@@ -56,7 +56,8 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata && git config --global --add safe.directory '*'
 
       # The libraries at the commits this repository pins: whether this
-      # combination of Hermod and Styx works is the question asked here.
+      # combination of Hermod, Styx and MetrologicalCBOR.NET works is the
+      # question asked here.
       - uses: actions/checkout@v7
         with:
           submodules: recursive
@@ -73,7 +74,7 @@ jobs:
       # The server's own tests: the switches, users.txt and the certificate
       # store, the SSH accounts - and the server started on free ports in a
       # folder of its own, spoken to over SMTP, at its prompt and over SSH.
-      # Hermod and Styx gate their own suites in their own repositories.
+      # The libraries gate their own suites in their own repositories.
       - name: Test
         timeout-minutes: 10
         run: dotnet test SMTPServerCLITests/SMTPServerCLITests.csproj --configuration Release --no-build --logger "console;verbosity=normal" --logger "trx;LogFileName=${{ matrix.leg }}.trx" --results-directory artifacts

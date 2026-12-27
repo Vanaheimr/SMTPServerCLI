@@ -4,3 +4,6 @@
 [submodule "libs/Styx"]
 	path = libs/Styx
 	url = https://github.com/Vanaheimr/Styx.git
+[submodule "libs/MetrologicalCBOR.NET"]
+	path = libs/MetrologicalCBOR.NET
+	url = https://github.com/Vanaheimr/MetrologicalCBOR.NET.git
