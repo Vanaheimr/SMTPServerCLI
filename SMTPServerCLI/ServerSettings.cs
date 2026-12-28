@@ -15,20 +15,27 @@
  * limitations under the License.
  */
 
+#region Usings
+
+using System.Diagnostics.CodeAnalysis;
+
+#endregion
+
 namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 {
 
     /// <summary>
     /// What one start of the server runs with: the defaults of
-    /// <see cref="Configuration"/>, and whatever the switches said instead.
+    /// <see cref="Configuration"/>, what the configuration file says instead, and
+    /// what the switches say instead of both.
     /// </summary>
     /// <remarks>
     /// Only what somebody plausibly wants to change for one run has a switch:
     /// who the server is, where it listens, where its files are, how it reaches
-    /// the rest of the world and how much it says. Everything else - rate
-    /// limits, queue tuning, the reporting addresses - stays in
-    /// <see cref="Configuration"/>, which is still the one place to change a
-    /// default for good. Nothing a switch says is written anywhere.
+    /// the rest of the world and how much it says. Everything - rate limits,
+    /// queue tuning, reports as well - has a line in the configuration file,
+    /// see <see cref="ConfigurationFile"/>: that is where a server's settings
+    /// are kept. Nothing a switch says is written anywhere.
     /// </remarks>
     public sealed class ServerSettings
     {
@@ -110,16 +117,23 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// example.org" sends mail from example.org, and a signature for
         /// example.org is what DMARC aligns with, strictly as well as relaxed.
         /// </remarks>
+        [AllowNull]
         public String           DkimDomain
         {
 
             get
-                => dkimDomain ?? Configuration.DkimDomain ?? MailDomain;
+                => DkimDomainAsSet ?? MailDomain;
 
             set
                 => dkimDomain = value;
 
         }
+
+        /// <summary>
+        /// The same, or null where nothing names one.
+        /// </summary>
+        public String?          DkimDomainAsSet
+            => dkimDomain ?? Configuration.DkimDomain;
 
         /// <summary>
         /// The first local domain other than localhost, or the hostname.
@@ -132,6 +146,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// <summary>The DKIM s= selector.</summary>
         public String           DkimSelector              { get; set; } = Configuration.DkimSelector;
 
+        /// <summary>
+        /// Whether a text can be a selector - which is also a part of the names of the key files.
+        /// </summary>
+        public static Boolean IsDkimSelector(String Text)
+            => Text.Length > 0 && Text.All(c => Char.IsAsciiLetterOrDigit(c) || c is '-' or '.');
+
         #endregion
 
         #region Outbound
@@ -141,21 +161,70 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         public String?          SmartHostUsername         { get; set; } = Configuration.SmartHostUsername;
         public String?          SmartHostPassword         { get; set; } = Configuration.SmartHostPassword;
 
+        /// <summary>Encrypt where the other server offers it.</summary>
+        public Boolean          OutboundPreferStartTls    { get; set; } = Configuration.OutboundPreferStartTls;
+
+        /// <summary>Deliver to nobody who does not.</summary>
+        public Boolean          OutboundRequireStartTls   { get; set; } = Configuration.OutboundRequireStartTls;
+
+        /// <summary>DANE for outgoing mail (RFC 7672).</summary>
+        public Boolean          EnableDane                { get; set; } = Configuration.EnableDane;
+
+        public Int32            MaxConcurrentDeliveries   { get; set; } = Configuration.MaxConcurrentDeliveries;
+        public Int32            MaxDeliveriesPerDomain    { get; set; } = Configuration.MaxDeliveriesPerDomain;
+        public Boolean          SendDelayNotifications    { get; set; } = Configuration.SendDelayNotifications;
+
+        #endregion
+
+        #region Limits
+
+        public Int32            MaxMessageSize                { get; set; } = Configuration.MaxMessageSize;
+        public Int32            MaxRecipients                 { get; set; } = Configuration.MaxRecipients;
+        public Int32            MaxTotalConnections           { get; set; } = Configuration.MaxTotalConnections;
+        public Int32            MaxConnectionsPerIp           { get; set; } = Configuration.MaxConnectionsPerIp;
+        public Int32            MaxConnectionsPerIpPerMinute  { get; set; } = Configuration.MaxConnectionsPerIpPerMinute;
+        public Int32            MaxAuthAttemptsPerIpPerHour   { get; set; } = Configuration.MaxAuthAttemptsPerIpPerHour;
+        public Int32            MaxMessagesPerIpPerHour       { get; set; } = Configuration.MaxMessagesPerIpPerHour;
+        public Int32            MaxInvalidCommands            { get; set; } = Configuration.MaxInvalidCommands;
+        public Int32            AuthFailDelayMs               { get; set; } = Configuration.AuthFailDelayMs;
+        public TimeSpan         SessionTimeout                { get; set; } = Configuration.SessionTimeout;
+
         #endregion
 
         #region Reports
 
+        public Boolean          EnableDmarcReporting      { get; set; } = Configuration.EnableDmarcReporting;
+        public Boolean          EnableDmarcForensic       { get; set; } = Configuration.EnableDmarcForensic;
+        public String?          DmarcReportEmail          { get; set; } = Configuration.DmarcReportEmail;
+        public String?          DmarcReportOrgName        { get; set; } = Configuration.DmarcReportOrgName;
+
+        public Boolean          EnableTlsRptReporting     { get; set; } = Configuration.EnableTlsRptReporting;
+        public Boolean          EnableTlsRptIngestion     { get; set; } = Configuration.EnableTlsRptIngestion;
+        public String?          TlsRptReportEmail         { get; set; } = Configuration.TlsRptReportEmail;
+        public String?          TlsRptReportOrgName       { get; set; } = Configuration.TlsRptReportOrgName;
+
+        public TimeSpan         ReportingInterval         { get; set; } = Configuration.ReportingInterval;
+
+        /// <summary>Answer requests for a read receipt when a message is stored (RFC 8098).</summary>
+        public Boolean          EnableAutoMdn             { get; set; } = Configuration.EnableAutoMdn;
+
         /// <summary>From where DMARC reports are sent, and where 'dns' asks other servers to send theirs.</summary>
         public String           DmarcReportAddress
-            => Configuration.DmarcReportEmail  ?? $"dmarc-reports@{Hostname}";
+            => DmarcReportEmail  ?? $"dmarc-reports@{Hostname}";
 
         /// <summary>The same for TLS reports.</summary>
         public String           TlsRptReportAddress
-            => Configuration.TlsRptReportEmail ?? $"tls-reports@{Hostname}";
+            => TlsRptReportEmail ?? $"tls-reports@{Hostname}";
 
         #endregion
 
         #region Folders
+
+        /// <summary>The configuration file these settings were read from; null for none.</summary>
+        public String?          ConfigurationFilePath        { get; set; }
+
+        /// <summary>Whether it holds a password.</summary>
+        public Boolean          ConfigurationFileHasSecrets  { get; set; }
 
         /// <summary>The TLS certificate and the DKIM keys.</summary>
         public String           ConfigDirectory           { get; set; } = DefaultFolder("config");

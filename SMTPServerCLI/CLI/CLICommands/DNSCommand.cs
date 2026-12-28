@@ -98,7 +98,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             if (IsLocal(settings.Hostname))
                 return [
                     $"The hostname is '{settings.Hostname}', which nobody else can resolve: there is nothing to publish yet.",
-                     "Start with --hostname mail.example.com --local-domain example.com - or set both in Configuration.cs."
+                     "Start with --hostname mail.example.com --local-domain example.com - or set both in the configuration file."
                 ];
 
             return what == "check"

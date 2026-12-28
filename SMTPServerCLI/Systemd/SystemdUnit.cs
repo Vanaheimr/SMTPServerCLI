@@ -81,7 +81,26 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
                 arguments.AddRange([ "--config",    StateDirectory + "/config" ]);
 
             if (!arguments.Contains("--mailstore"))
-                arguments.AddRange([ "--mailstore", StateDirectory + "/mailstore" ]);
+                arguments.AddRange([ "--mailstore", Settings.ConfigurationFilePath is not null && Settings.MailStoragePath != ServerSettings.DefaultFolder("mailstore")
+                                                        ? Settings.MailStoragePath
+                                                        : StateDirectory + "/mailstore" ]);
+
+            // The configuration file may hold a password, so it is root's alone: systemd
+            // reads it and gives the service a copy (LoadCredential=, %d is the folder
+            // of those). What it says about paths is relative to the file itself, not
+            // to that copy, and so goes along as switches.
+            var credential = Settings.ConfigurationFilePath;
+
+            if (credential is not null)
+            {
+
+                while (arguments.IndexOf("--config-file") is var index and >= 0)
+                    arguments.RemoveRange(index, 2);
+
+                if (Settings.CertificatePath is String certificate && !arguments.Contains("--certificate"))
+                    arguments.AddRange([ "--certificate", Absolute(certificate) ]);
+
+            }
 
             var lowPorts = SMTPPorts(Settings).Where(port => port < 1024).ToArray();
 
@@ -108,7 +127,13 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
             yield return  "# Ready once its ports are bound - it says so (READY=1) - not once started.";
             yield return  "Type=notify";
             yield return  "NotifyAccess=main";
-            yield return $"ExecStart={String.Join(" ", (Program ?? ThisProgram()).Concat(arguments).Select(Quote))}";
+
+            if (credential is not null)
+                yield return $"LoadCredential={ConfigurationFile.FileName}:{credential.Replace("%", "%%")}";
+
+            yield return $"ExecStart={String.Join(" ", (Program ?? ThisProgram()).Concat(arguments).Select(Quote))}" +
+                         (credential is not null ? $" --config-file %d/{ConfigurationFile.FileName}" : "");
+
             yield return $"WorkingDirectory={StateDirectory}";
             yield return $"StateDirectory={Name}";
             yield return  "StateDirectoryMode=0700";

@@ -88,7 +88,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             Add("hostname",        settings.Hostname);
             Add("local domains",   String.Join(", ", SMTPServerInstance.LocalDomains(settings.LocalDomains)) +
                                    " - mail for accounts and aliases is stored here; anything else is relayed, for accounts only");
-            Add("configuration",   settings.ConfigDirectory);
+            Add("configuration",   settings.ConfigDirectory +
+                                   (settings.ConfigurationFilePath is String file
+                                        ? $"\nsettings from {file}"
+                                        : $"\nno {ConfigurationFile.FileName} - --write-config prints one"));
             Add("mail store",      settings.MailStoragePath);
             Add("accounts",        $"{accounts.Count} in {settings.UsersFilePath}, {Server.Aliases.Read().Count} alias(es)");
 
@@ -104,12 +107,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                        ? $"via smarthost {settings.SmartHost}:{settings.SmartHostPort}" +
                                          (settings.SmartHostUsername is not null ? $" as {settings.SmartHostUsername}" : "")
                                        : "directly to each domain's MX" +
-                                         (Configuration.OutboundRequireStartTls ? ", STARTTLS required" : ", STARTTLS when offered") +
-                                         (Configuration.EnableDane              ? ", DANE"               : ""));
-            Add("reports",         $"DMARC {OnOff(Configuration.EnableDmarcReporting)}, " +
-                                   $"TLS-RPT out {OnOff(Configuration.EnableTlsRptReporting)}, " +
-                                   $"TLS-RPT in {OnOff(Configuration.EnableTlsRptIngestion)}, " +
-                                   $"read receipts {OnOff(Configuration.EnableAutoMdn)}");
+                                         (settings.OutboundRequireStartTls ? ", STARTTLS required" : ", STARTTLS when offered") +
+                                         (settings.EnableDane              ? ", DANE"               : ""));
+            Add("reports",         $"DMARC {OnOff(settings.EnableDmarcReporting)}, " +
+                                   $"TLS-RPT out {OnOff(settings.EnableTlsRptReporting)}, " +
+                                   $"TLS-RPT in {OnOff(settings.EnableTlsRptIngestion)}, " +
+                                   $"read receipts {OnOff(settings.EnableAutoMdn)}");
             Add("console log",     $"from {CLILogger.Name(Server.Logger.MinimumLevel)} up - 'log' changes it");
 
             lines.AddRange(Box(Server, accounts, AtStart));

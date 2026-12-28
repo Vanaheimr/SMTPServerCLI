@@ -272,6 +272,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 Logger.Log(LogLevel.Warning, $"Other users of this machine can look into {Settings.MailStoragePath}, " +
                                              $"and read mail stored there before: chmod 700 {Settings.MailStoragePath}");
 
+            // systemd's own copy of a credential is the service's alone, whatever its mode says.
+            if (Settings is { ConfigurationFilePath: String configurationFile, ConfigurationFileHasSecrets: true } &&
+                PrivateFiles.IsOpenToOthers(configurationFile) &&
+                !(Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY") is { Length: > 0 } credentials && configurationFile.StartsWith(credentials)))
+                Logger.Log(LogLevel.Warning, $"There is a password in {configurationFile}, and other users of this machine can read it: chmod 600 {configurationFile}");
+
             #endregion
 
             #region Sockets systemd handed over - in place of the ports they are bound to
@@ -320,34 +326,34 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 VerifyDkim               = Settings.VerifyDkim,
                 VerifySpf                = Settings.VerifySpf,
                 VerifyDmarc              = Settings.VerifyDmarc,
-                MaxMessageSize           = Configuration.MaxMessageSize,
-                MaxRecipients            = Configuration.MaxRecipients,
-                SessionTimeout           = Configuration.SessionTimeout,
+                MaxMessageSize           = Settings.MaxMessageSize,
+                MaxRecipients            = Settings.MaxRecipients,
+                SessionTimeout           = Settings.SessionTimeout,
 
                 // Mail to local domains is stored locally; anything else is relay and requires authentication.
                 LocalDomains             = LocalDomains(Settings.LocalDomains),
                 RequireAuthForRelay      = Configuration.RequireAuthForRelay,
                 RequireAuthOnSubmission  = Configuration.RequireAuthOnSubmission,
 
-                EnableDmarcReporting     = Configuration.EnableDmarcReporting,
-                EnableDmarcForensic      = Configuration.EnableDmarcForensic,
+                EnableDmarcReporting     = Settings.EnableDmarcReporting,
+                EnableDmarcForensic      = Settings.EnableDmarcForensic,
                 DmarcReportEmail         = Settings.DmarcReportAddress,
-                DmarcReportOrgName       = Configuration.DmarcReportOrgName ?? Settings.Hostname,
-                DmarcReportInterval      = Configuration.ReportingInterval,
+                DmarcReportOrgName       = Settings.DmarcReportOrgName ?? Settings.Hostname,
+                DmarcReportInterval      = Settings.ReportingInterval,
 
-                EnableTlsRptIngestion    = Configuration.EnableTlsRptIngestion,
-                EnableAutoMdn            = Configuration.EnableAutoMdn
+                EnableTlsRptIngestion    = Settings.EnableTlsRptIngestion,
+                EnableAutoMdn            = Settings.EnableAutoMdn
 
             };
 
             var rateLimitConfig = new RateLimitConfig {
-                MaxTotalConnections           = Configuration.MaxTotalConnections,
-                MaxConnectionsPerIp           = Configuration.MaxConnectionsPerIp,
-                MaxConnectionsPerIpPerMinute  = Configuration.MaxConnectionsPerIpPerMinute,
-                MaxAuthAttemptsPerIpPerHour   = Configuration.MaxAuthAttemptsPerIpPerHour,
-                MaxMessagesPerIpPerHour       = Configuration.MaxMessagesPerIpPerHour,
-                MaxInvalidCommands            = Configuration.MaxInvalidCommands,
-                AuthFailDelayMs               = Configuration.AuthFailDelayMs
+                MaxTotalConnections           = Settings.MaxTotalConnections,
+                MaxConnectionsPerIp           = Settings.MaxConnectionsPerIp,
+                MaxConnectionsPerIpPerMinute  = Settings.MaxConnectionsPerIpPerMinute,
+                MaxAuthAttemptsPerIpPerHour   = Settings.MaxAuthAttemptsPerIpPerHour,
+                MaxMessagesPerIpPerHour       = Settings.MaxMessagesPerIpPerHour,
+                MaxInvalidCommands            = Settings.MaxInvalidCommands,
+                AuthFailDelayMs               = Settings.AuthFailDelayMs
             };
 
             #endregion
@@ -358,9 +364,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             var outboundConfig = new SmtpOutboundConfig {
                 LocalHostname      = Settings.Hostname,
-                PreferStartTls     = Configuration.OutboundPreferStartTls,
-                RequireStartTls    = Configuration.OutboundRequireStartTls,
-                EnableDane         = Configuration.EnableDane,
+                PreferStartTls     = Settings.OutboundPreferStartTls,
+                RequireStartTls    = Settings.OutboundRequireStartTls,
+                EnableDane         = Settings.EnableDane,
                 SmartHost          = Settings.SmartHost,
                 SmartHostPort      = IPPort.Parse(Settings.SmartHostPort),
                 SmartHostUsername  = Settings.SmartHostUsername,
@@ -368,17 +374,17 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             };
 
             // TLS-RPT (RFC 8460) outbound reporting.
-            if (Configuration.EnableTlsRptReporting)
+            if (Settings.EnableTlsRptReporting)
             {
 
                 var tlsRptEmail   = Settings.TlsRptReportAddress;
                 var tlsRptOptions = new TlsRptReportingOptions(
-                                        OrgName:            Configuration.TlsRptReportOrgName ?? Settings.Hostname,
+                                        OrgName:            Settings.TlsRptReportOrgName ?? Settings.Hostname,
                                         ReportFromDisplay:  $"TLS Reports <{tlsRptEmail}>",
                                         ReportFromAddress:  tlsRptEmail,
                                         ReportingDomain:    Settings.Hostname,
                                         ContactInfo:        $"postmaster@{Settings.Hostname}",
-                                        Interval:           Configuration.ReportingInterval
+                                        Interval:           Settings.ReportingInterval
                                     );
 
                 TlsRptService = new TlsRptReportService(
@@ -399,9 +405,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                       outboundClient,
                                       new BounceHandler(smtpServerConfig, MailQueue, Logger),
                                       new QueueProcessorConfig {
-                                          MaxConcurrentDeliveries  = Configuration.MaxConcurrentDeliveries,
-                                          MaxDeliveriesPerDomain   = Configuration.MaxDeliveriesPerDomain,
-                                          SendDelayNotifications   = Configuration.SendDelayNotifications
+                                          MaxConcurrentDeliveries  = (UInt32) Settings.MaxConcurrentDeliveries,
+                                          MaxDeliveriesPerDomain   = (UInt32) Settings.MaxDeliveriesPerDomain,
+                                          SendDelayNotifications   = Settings.SendDelayNotifications
                                       },
                                       Logger
                                   );

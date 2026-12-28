@@ -30,8 +30,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Every default lives in <see cref="Configuration"/>; a switch changes one
-    /// for this start and is written nowhere. The crypto material - the TLS
+    /// Every default lives in <see cref="Configuration"/>, a server's own settings
+    /// in its <see cref="ConfigurationFile"/>; a switch changes one for this start
+    /// and is written nowhere. The crypto material - the TLS
     /// certificate and the DKIM key pair - is generated on the first start into
     /// the repository's config/ folder, so a fresh clone runs with a single
     /// "dotnet run".
@@ -64,6 +65,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             #region Switches
 
             var settings = new ServerSettings();
+
+            // The file first: what a switch says goes over it.
+            if (LoadConfigurationFile(Arguments, settings) is Int32 fileExitCode)
+                return fileExitCode;
 
             if (Parse(Arguments, settings) is Int32 exitCode)
                 return exitCode;
@@ -105,7 +110,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                     System.Security.Cryptography.CryptographicException
                         => $"The SMTP server could not start: its certificate could not be read - {e.Message} " +
-                            "Is --certificate-password (or Configuration.CertificatePassword) the file's?",
+                            "Is --certificate-password (or tls.certificatePassword in the configuration file) the file's?",
 
                     _   => $"The SMTP server could not start: {e.Message}"
 
@@ -147,6 +152,53 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         #endregion
 
 
+        #region (internal static) LoadConfigurationFile(Arguments, Settings)
+
+        /// <summary>
+        /// Read the configuration file: the one --config-file names, or
+        /// smtpserver.json in the configuration folder, where there is one. Null to go
+        /// on, or the exit code to end with. Not asked for where -h or --version
+        /// is: those answer whatever the file is like.
+        /// </summary>
+        internal static Int32? LoadConfigurationFile(String[]        Arguments,
+                                                     ServerSettings  Settings)
+        {
+
+            if (Arguments.Any(argument => argument is "-h" or "--help" or "-?" or "/?" or "--version"))
+                return null;
+
+            String? After(String Flag)
+                => Array.LastIndexOf(Arguments, Flag) is var index and >= 0 && index + 1 < Arguments.Length
+                       ? Arguments[index + 1]
+                       : null;
+
+            var named  = After("--config-file");
+            var file   = named ?? Path.Combine(After("--config") ?? Settings.ConfigDirectory, ConfigurationFile.FileName);
+
+            if (!File.Exists(file))
+            {
+
+                if (named is null)
+                    return null;
+
+                Usage.Say(Console.Error, $"--config-file: there is no file '{named}'.");
+                return 2;
+
+            }
+
+            var problems = ConfigurationFile.Load(file, Settings);
+
+            foreach (var problem in problems)
+                Usage.Say(Console.Error, problem);
+
+            return problems.Count > 0
+                       ? 2
+                       : null;
+
+        }
+
+        #endregion
+
         #region (private static) Parse(Arguments, Settings)
 
         /// <summary>
@@ -161,6 +213,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             List<String>?                      localDomains     = null;
             List<System.Net.IPAddress>?        listenAddresses  = null;
             String?                            systemdUnit      = null;
+            var                                writeConfig      = false;
 
             for (var i = 0; i < Arguments.Length; i++)
             {
@@ -186,6 +239,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                     case "--systemd-unit":
                     case "--systemd-socket":
                         systemdUnit = flag;
+                        break;
+
+                    case "--write-config":
+                        writeConfig = true;
                         break;
 
                     #region Who it is
@@ -276,7 +333,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                     case "--dkim-selector":
                         if (Value(Arguments, ref i, flag, "a selector") is not String dkimSelector)
                             return 2;
-                        if (dkimSelector.Any(c => !Char.IsAsciiLetterOrDigit(c) && c != '-' && c != '.'))
+                        if (!ServerSettings.IsDkimSelector(dkimSelector))
                         {
                             Usage.Say(Console.Error, $"{flag}: '{dkimSelector}' cannot be a selector - letters, digits, '-' and '.' only.");
                             return 2;
@@ -352,6 +409,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                     #region Files
 
+                    // Read already, by LoadConfigurationFile.
+                    case "--config-file":
+                        if (Value(Arguments, ref i, flag, "a file") is null)
+                            return 2;
+                        break;
+
                     case "--config":
                         if (Value(Arguments, ref i, flag, "a directory") is not String configDirectory)
                             return 2;
@@ -405,7 +468,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             if (Settings.SmartHostUsername is not null ^ Settings.SmartHostPassword is not null)
             {
-                Usage.Say(Console.Error, "--smarthost-user and --smarthost-password go together: an account without a password, " +
+                Usage.Say(Console.Error, "--smarthost-user and --smarthost-password go together, in the configuration file as well: an account without a password, " +
                                          "or a password without an account, authenticates nobody.");
                 return 2;
             }
@@ -418,6 +481,17 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             {
                 Usage.Say(Console.Error, $"The MTA, submission, implicit-TLS and SSH ports have to differ: {String.Join(", ", ports)}.");
                 return 2;
+            }
+
+            // The settings as a file, instead of a start.
+            if (writeConfig)
+            {
+
+                foreach (var line in ConfigurationFile.Write(Settings))
+                    Console.WriteLine(line);
+
+                return 0;
+
             }
 
             // A unit instead of a start: written once every switch made sense,

@@ -44,9 +44,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             "[--dkim-domain <domain>]", "[--dkim-selector <selector>]",
             "[--smarthost <host[:port]>]", "[--smarthost-user <name>]", "[--smarthost-password <pw>]",
             "[--ssh-port <number>]", "[--ssh-any]", "[--no-ssh]", "[--authorize-ssh-key <account>=<file.pub>]...",
-            "[--config <dir>]", "[--mailstore <dir>]",
+            "[--config-file <file>]", "[--config <dir>]", "[--mailstore <dir>]",
             "[--verbose | --quiet | --log-level <level>]", "[--version]",
-            "[--systemd-unit | --systemd-socket]"
+            "[--write-config | --systemd-unit | --systemd-socket]"
         ];
 
         #endregion
@@ -65,8 +65,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             yield return "";
             yield return "A self-contained SMTP server: MTA, submission and SMTPS on one set of";
-            yield return "ports, with an outbound queue, DKIM signing and a command line. Every";
-            yield return "default is in Configuration.cs; a switch changes one for this start only.";
+            yield return "ports, with an outbound queue, DKIM signing and a command line. A server's";
+            yield return $"settings are kept in its {ConfigurationFile.FileName}; a switch changes one for";
+            yield return "this start only. DANE, reports and limits are in the file alone.";
             yield return "";
 
             yield return "Who it is:";
@@ -89,7 +90,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             yield return "TLS:";
             foreach (var line in Switch("--certificate <file.pfx>",        "the server's certificate and key as PKCS#12, instead of the self-signed " +
                                                                            "one generated into the configuration folder on the first start")) yield return line;
-            foreach (var line in Switch("--certificate-password <pw>",     "the password of that file (default: Configuration.CertificatePassword)")) yield return line;
+            foreach (var line in Switch("--certificate-password <pw>",     "the password of that file (default: that of the generated one)")) yield return line;
             foreach (var line in Switch("--require-starttls",              "refuse MAIL FROM on the MTA port before STARTTLS. Off by default, so " +
                                                                            "that plaintext peers still get their mail delivered")) yield return line;
             yield return "";
@@ -119,6 +120,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             yield return "";
 
             yield return "Files:";
+            foreach (var line in Switch("--config-file <file>",           $"the settings (default: {ConfigurationFile.FileName} in the configuration " +
+                                                                           "folder, where there is one)")) yield return line;
+            foreach (var line in Switch("--write-config",                  "write such a file to stdout instead of starting: every setting " +
+                                                                           "explained, with what the other switches say in it")) yield return line;
             foreach (var line in Switch("--config <dir>",                  "the TLS certificate and the DKIM keys, generated on the first start " +
                                                                           $"(default: {Shorter(ServerSettings.DefaultFolder("config"))})")) yield return line;
             foreach (var line in Switch("--mailstore <dir>",               "received mail, the outbound queue, users.txt and the reporting state " +
