@@ -156,12 +156,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             lines.Add("; DMARC - begin with p=none and the reports, tighten once SPF and DKIM pass:");
             foreach (var domain in domains)
-                lines.Add($"_dmarc.{domain}.  IN TXT  \"v=DMARC1; p=none; rua=mailto:{Configuration.DmarcReportEmail ?? $"dmarc-reports@{host}"}; adkim=r; aspf=r\"");
+                lines.Add($"_dmarc.{domain}.  IN TXT  \"v=DMARC1; p=none; rua=mailto:{settings.DmarcReportAddress}; adkim=r; aspf=r\"");
             lines.Add("");
 
             lines.Add("; TLS-RPT - optional: other servers report how TLS to this one went:");
             foreach (var domain in receiving)
-                lines.Add($"_smtp._tls.{domain}.  IN TXT  \"v=TLSRPTv1; rua=mailto:{Configuration.TlsRptReportEmail ?? $"tls-reports@{host}"}\"");
+                lines.Add($"_smtp._tls.{domain}.  IN TXT  \"v=TLSRPTv1; rua=mailto:{settings.TlsRptReportAddress}\"");
 
             if (cli.Server.Certificate is { } certificate && !cli.Server.CertificateSelfSigned)
             {

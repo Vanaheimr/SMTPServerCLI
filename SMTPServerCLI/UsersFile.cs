@@ -437,7 +437,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             var temporary = $"{Path}.{Environment.ProcessId}.tmp";
 
-            File.WriteAllLines(temporary, Lines);
+            // The hashes in it are for the server alone to read.
+            using (var writer = new StreamWriter(PrivateFiles.Create(temporary)))
+                foreach (var line in Lines)
+                    writer.WriteLine(line);
+
             File.Move(temporary, Path, overwrite: true);
 
         }

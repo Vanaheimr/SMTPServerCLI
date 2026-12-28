@@ -1,4 +1,9 @@
 # Runtime data — received mail (.eml), the outbound queue, users.txt (credential hashes),
-# and reporting state. Not intended to be committed. The config/ folder (crypto material) IS
-# tracked; see config/README.md.
+# and reporting state. Not intended to be committed.
 mailstore/
+
+# Private keys and what belongs to them - TLS certificate, DKIM and SSH keys - generated on
+# the first start. This repository is public: a key committed here is a key published. See
+# config/README.md.
+config/*
+!config/README.md

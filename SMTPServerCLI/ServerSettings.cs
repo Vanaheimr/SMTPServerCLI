@@ -143,6 +143,18 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+        #region Reports
+
+        /// <summary>From where DMARC reports are sent, and where 'dns' asks other servers to send theirs.</summary>
+        public String           DmarcReportAddress
+            => Configuration.DmarcReportEmail  ?? $"dmarc-reports@{Hostname}";
+
+        /// <summary>The same for TLS reports.</summary>
+        public String           TlsRptReportAddress
+            => Configuration.TlsRptReportEmail ?? $"tls-reports@{Hostname}";
+
+        #endregion
+
         #region Folders
 
         /// <summary>The TLS certificate and the DKIM keys.</summary>
@@ -154,6 +166,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// <summary>The accounts the server authenticates: users.txt in the mail store, where Hermod looks for it.</summary>
         public String           UsersFilePath
             => Path.Combine(MailStoragePath, "users.txt");
+
+        /// <summary>The addresses accounts have beside their own name's: aliases.txt, next to users.txt.</summary>
+        public String           AliasesFilePath
+            => Path.Combine(MailStoragePath, "aliases.txt");
 
         #endregion
 

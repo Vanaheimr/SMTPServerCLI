@@ -140,6 +140,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
         public async Task MailForALocalDomainArrivesInTheMailbox(CancellationToken CancellationToken)
         {
 
+            server.Users.SetPassword("bob", UsersFile.MakeUpPassword(), MustExist: false);
+
             var replies = await Deliver("bob@example.org", "Hello from the tests", CancellationToken);
 
             Assert.That(replies.Last(r => r.StartsWith("250 2.0.0")), Is.Not.Null, String.Join(" | ", replies));

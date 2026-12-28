@@ -1,0 +1,278 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr Hermod <https://www.github.com/Vanaheimr/Hermod>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#region Usings
+
+using System.Net;
+using System.Text;
+using System.Net.Sockets;
+using System.Net.Security;
+
+#endregion
+
+namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
+{
+
+    /// <summary>
+    /// A server in a folder of its own, on free ports, for one test.
+    /// </summary>
+    public sealed class TestServer : IAsyncDisposable
+    {
+
+        #region Properties
+
+        public String              Directory  { get; }
+        public SMTPServerInstance  Instance   { get; }
+
+        #endregion
+
+        #region Constructor(s)
+
+        private TestServer(String Directory, SMTPServerInstance Instance)
+        {
+            this.Directory  = Directory;
+            this.Instance   = Instance;
+        }
+
+        #endregion
+
+
+        #region (static) NewFolder() / Settings(Directory)
+
+        public static String NewFolder()
+
+            => System.IO.Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "SMTPServerCLITests", Guid.NewGuid().ToString("N"))).FullName;
+
+        public static ServerSettings Settings(String Directory)
+
+            => new() {
+                   Hostname         = "mail.example.org",
+                   LocalDomains     = [ "example.org" ],
+                   ListenAddresses  = [ System.Net.IPAddress.Loopback ],
+                   Port             = FreePort(),
+                   SubmissionPort   = FreePort(),
+                   ImplicitTlsPort  = FreePort(),
+                   SSHEnabled       = false,
+                   ConfigDirectory  = Path.Combine(Directory, "config"),
+                   MailStoragePath  = Path.Combine(Directory, "mailstore"),
+                   ConsoleLogLevel  = null,
+                   Service          = Systemd.SystemdService.None
+               };
+
+        #endregion
+
+        #region (static) Start(Configure = null, Directory = null)
+
+        public static async Task<TestServer> Start(Action<ServerSettings>?  Configure   = null,
+                                                   String?                  Directory   = null)
+        {
+
+            var directory  = Directory ?? NewFolder();
+            var settings   = Settings(directory);
+
+            Configure?.Invoke(settings);
+
+            var server     = new TestServer(directory, new SMTPServerInstance(settings, new CLILogger(null)));
+
+            await server.Instance.Start();
+
+            return server;
+
+        }
+
+        #endregion
+
+        #region Type(Command)
+
+        /// <summary>
+        /// A command at the prompt, and what it answers.
+        /// </summary>
+        public async Task<String[]> Type(String Command)
+        {
+            using var cli = new SMTPCLI(Instance);
+            return await cli.Execute(Command);
+        }
+
+        #endregion
+
+        #region Connect(CancellationToken) / SignIn(User, Password, CancellationToken)
+
+        /// <summary>
+        /// A mail server at the MTA port, after EHLO.
+        /// </summary>
+        public async Task<Client> Connect(CancellationToken CancellationToken)
+        {
+
+            var client = await Client.Open(Instance.Settings.Port, CancellationToken);
+            await client.Say("EHLO client.test");
+
+            return client;
+
+        }
+
+        /// <summary>
+        /// A mail program at the submission port, inside TLS and signed in.
+        /// </summary>
+        public async Task<Client> SignIn(String             User,
+                                         String             Password,
+                                         CancellationToken  CancellationToken)
+        {
+
+            var client = await Client.Open(Instance.Settings.SubmissionPort, CancellationToken);
+
+            await client.Say("EHLO client.test");
+            Assert.That(await client.Say("STARTTLS"), Does.StartWith("220"));
+            await client.StartTls();
+            await client.Say("EHLO client.test");
+            Assert.That(await client.Say("AUTH PLAIN " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"\0{User}\0{Password}"))),
+                        Does.StartWith("235"));
+
+            return client;
+
+        }
+
+        #endregion
+
+        #region (static) FreePort()
+
+        public static UInt16 FreePort()
+        {
+
+            using var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
+
+            listener.Start();
+
+            return (UInt16) ((IPEndPoint) listener.LocalEndpoint).Port;
+
+        }
+
+        #endregion
+
+        #region DisposeAsync()
+
+        public async ValueTask DisposeAsync()
+        {
+
+            await Instance.DisposeAsync();
+
+            try { System.IO.Directory.Delete(Directory, true); } catch { }
+
+        }
+
+        #endregion
+
+
+        #region Client
+
+        /// <summary>
+        /// One SMTP connection, spoken to line by line.
+        /// </summary>
+        public sealed class Client : IDisposable
+        {
+
+            private readonly TcpClient          tcp = new();
+            private readonly CancellationToken  cancellationToken;
+            private          Stream             stream  = Stream.Null;
+            private          StreamReader       reader  = StreamReader.Null;
+
+            private Client(CancellationToken CancellationToken)
+            {
+                this.cancellationToken = CancellationToken;
+            }
+
+            public static async Task<Client> Open(UInt16 Port, CancellationToken CancellationToken)
+            {
+
+                var client = new Client(CancellationToken);
+
+                await client.tcp.ConnectAsync(System.Net.IPAddress.Loopback, Port, CancellationToken);
+                client.stream = client.tcp.GetStream();
+                client.reader = new StreamReader(client.stream, Encoding.ASCII);
+                await client.Reply();
+
+                return client;
+
+            }
+
+            /// <summary>
+            /// The certificate the server presented.
+            /// </summary>
+            public System.Security.Cryptography.X509Certificates.X509Certificate2?  ServerCertificate { get; private set; }
+
+            public async Task StartTls()
+            {
+
+                var tls = new SslStream(stream, false, (_, certificate, _, _) => {
+                              ServerCertificate = certificate as System.Security.Cryptography.X509Certificates.X509Certificate2;
+                              return true;
+                          });
+
+                await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "mail.example.org" }, cancellationToken);
+
+                stream = tls;
+                reader = new StreamReader(tls, Encoding.ASCII);
+
+            }
+
+            public async Task<String> Say(String Text)
+            {
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(Text + "\r\n"), cancellationToken);
+                return await Reply();
+            }
+
+            /// <summary>
+            /// One message: the first refusal, or the reply to its end of data.
+            /// </summary>
+            /// <param name="From">The envelope sender.</param>
+            /// <param name="To">The recipient.</param>
+            /// <param name="Headers">The header fields; From: is the envelope sender when null.</param>
+            public async Task<String> Send(String From, String To, String? Headers = null)
+            {
+
+                foreach (var command in new[] { "RSET", $"MAIL FROM:<{From}>", $"RCPT TO:<{To}>" })
+                    if (await Say(command) is var reply && !reply.StartsWith("250"))
+                        return reply;
+
+                Assert.That(await Say("DATA"), Does.StartWith("354"));
+
+                return await Say($"{Headers ?? $"From: {From}"}\r\nTo: {To}\r\nSubject: Test\r\n\r\nA line.\r\n.");
+
+            }
+
+            private async Task<String> Reply()
+            {
+
+                var lines = new List<String>();
+
+                do
+                    lines.Add(await reader.ReadLineAsync(cancellationToken) ?? "(closed)");
+                while (lines[^1].Length > 3 && lines[^1][3] == '-');
+
+                return String.Join(" | ", lines);
+
+            }
+
+            public void Dispose()
+                => tcp.Dispose();
+
+        }
+
+        #endregion
+
+    }
+
+}

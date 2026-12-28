@@ -233,12 +233,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
             replies["EHLO"] = await Say("EHLO client.test");
             replies["AUTH"] = await Say("AUTH EXTERNAL =");
-            await Say("MAIL FROM:<alice@example.org>");
-            await Say("RCPT TO:<bob@example.org>");
+            await Say("MAIL FROM:<admin@example.org>");
+            await Say("RCPT TO:<admin@example.org>");
 
             var data        = await Say("DATA");
             replies["DATA"] = data.StartsWith("354")
-                                  ? await Say("From: alice@example.org\r\nTo: bob@example.org\r\nSubject: EXTERNAL\r\n\r\nA line.\r\n.")
+                                  ? await Say("From: admin@example.org\r\nTo: admin@example.org\r\nSubject: EXTERNAL\r\n\r\nA line.\r\n.")
                                   : data;
 
             await Say("QUIT");

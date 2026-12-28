@@ -71,6 +71,12 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// <summary>The accounts the server authenticates.</summary>
         public UsersFile               Users                    { get; }
 
+        /// <summary>The addresses they have beside their own name's.</summary>
+        public AliasesFile             Aliases                  { get; }
+
+        /// <summary>Whose an address is.</summary>
+        public AccountAddresses        Addresses                { get; }
+
         /// <summary>The outbound queue.</summary>
         public FileMailQueue           MailQueue                { get; private set; } = null!;
 
@@ -142,7 +148,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             this.Settings  = Settings;
             this.Logger    = Logger;
-            this.Users     = new UsersFile(Settings.UsersFilePath);
+            this.Users     = new UsersFile  (Settings.UsersFilePath);
+            this.Aliases   = new AliasesFile(Settings.AliasesFilePath);
+            this.Addresses = new AccountAddresses(Settings, Users, Aliases);
 
         }
 
@@ -159,8 +167,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         public async Task Start()
         {
 
-            Directory.CreateDirectory(Settings.ConfigDirectory);
-            Directory.CreateDirectory(Settings.MailStoragePath);
+            PrivateFiles.CreateDirectory(Settings.ConfigDirectory);
+            PrivateFiles.CreateDirectory(Settings.MailStoragePath);
 
             // The machine's name servers, read from its network configuration -
             // which a process may be forbidden to read: under a unit whose
@@ -249,6 +257,23 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             #endregion
 
+            #region Files another start, or an older version, left open to everybody on the machine
+
+            // Those this server made itself are closed. A certificate given with
+            // --certificate is somebody else's, and so is the mode of a folder
+            // that was there before: of the mail in it, this only warns.
+            foreach (var secret in new[] { Settings.CertificatePath is null ? CertificatePath : null,
+                                           DkimPrivateKeyPath,
+                                           Settings.UsersFilePath })
+                if (secret is not null && PrivateFiles.Close(secret))
+                    Logger.Log(LogLevel.Info, $"{secret} could be read by other users of this machine; it is 0600 now.");
+
+            if (PrivateFiles.IsOpenToOthers(Settings.MailStoragePath))
+                Logger.Log(LogLevel.Warning, $"Other users of this machine can look into {Settings.MailStoragePath}, " +
+                                             $"and read mail stored there before: chmod 700 {Settings.MailStoragePath}");
+
+            #endregion
+
             #region Sockets systemd handed over - in place of the ports they are bound to
 
             var handedOver        = Settings.HandedOverSockets ?? SystemdSockets.Current;
@@ -306,7 +331,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                 EnableDmarcReporting     = Configuration.EnableDmarcReporting,
                 EnableDmarcForensic      = Configuration.EnableDmarcForensic,
-                DmarcReportEmail         = Configuration.DmarcReportEmail   ?? $"dmarc-reports@{Settings.Hostname}",
+                DmarcReportEmail         = Settings.DmarcReportAddress,
                 DmarcReportOrgName       = Configuration.DmarcReportOrgName ?? Settings.Hostname,
                 DmarcReportInterval      = Configuration.ReportingInterval,
 
@@ -346,7 +371,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             if (Configuration.EnableTlsRptReporting)
             {
 
-                var tlsRptEmail   = Configuration.TlsRptReportEmail ?? $"tls-reports@{Settings.Hostname}";
+                var tlsRptEmail   = Settings.TlsRptReportAddress;
                 var tlsRptOptions = new TlsRptReportingOptions(
                                         OrgName:            Configuration.TlsRptReportOrgName ?? Settings.Hostname,
                                         ReportFromDisplay:  $"TLS Reports <{tlsRptEmail}>",
@@ -393,7 +418,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                          logger:           Logger,
                          userStore:        new PinnedCertificateUserStore(Users),
                          mailQueue:        MailQueue,
-                         rateLimitConfig:  rateLimitConfig
+                         rateLimitConfig:  rateLimitConfig,
+                         // Mail for an address at a local domain that is nobody's is refused.
+                         recipientValidator:  Addresses
                      );
 
             // A bounce, a DSN or a report for one of this server's own
@@ -635,7 +662,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                  DateTimeOffset.UtcNow.AddYears(1)
                              );
 
-            File.WriteAllBytes(Path, cert.Export(X509ContentType.Pfx, Password));
+            // The password is in the source: what protects the key is who may read the file.
+            using var file = PrivateFiles.Create(Path);
+            file.Write(cert.Export(X509ContentType.Pfx, Password));
 
         }
 

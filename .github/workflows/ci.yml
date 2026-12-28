@@ -153,6 +153,16 @@ jobs:
               fault=1
           fi
 
+          # Keys, password hashes and mail are the server's own account's: nothing
+          # it wrote may be open to anybody else, whatever the umask it was
+          # started with (022 here).
+          open="$(find "$tmp/config" "$tmp/mailstore" -perm /077)"
+          if [ -n "$open" ]; then
+              echo "Open to other users of the machine:"
+              ls -ld $open
+              fault=1
+          fi
+
           if [ "$fault" != 0 ]; then
               echo
               echo "What it said, without the first-start password:"

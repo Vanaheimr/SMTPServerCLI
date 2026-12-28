@@ -169,6 +169,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                                                                 settings.SmartHostPort = relay.Settings.Port;
                                                             });
 
+            relay.Users.SetPassword("bob", UsersFile.MakeUpPassword(), MustExist: false);
+
             using var cli = new SMTPCLI(sender);
 
             var queued = await cli.Execute("testmail bob@example.net", CancellationToken);

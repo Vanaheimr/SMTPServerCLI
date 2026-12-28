@@ -57,6 +57,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
+            // Before the first file is written: keys, password hashes, mail and queue
+            // are for this server's own account, not for everybody on the machine.
+            PrivateFiles.KeepNewFilesPrivate();
+
             #region Switches
 
             var settings = new ServerSettings();

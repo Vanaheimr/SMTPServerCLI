@@ -87,10 +87,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             Add("hostname",        settings.Hostname);
             Add("local domains",   String.Join(", ", SMTPServerInstance.LocalDomains(settings.LocalDomains)) +
-                                   " - stored here; anything else is relayed, for accounts only");
+                                   " - mail for accounts and aliases is stored here; anything else is relayed, for accounts only");
             Add("configuration",   settings.ConfigDirectory);
             Add("mail store",      settings.MailStoragePath);
-            Add("accounts",        $"{accounts.Count} in {settings.UsersFilePath}");
+            Add("accounts",        $"{accounts.Count} in {settings.UsersFilePath}, {Server.Aliases.Read().Count} alias(es)");
 
             Add("TLS certificate", Server.Certificate is { } certificate
                                        ? $"{certificate.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false)}" +
