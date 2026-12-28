@@ -73,6 +73,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                  $"{QueueCommand.Count(server, QueueCommand.Delivered)} delivered",
                 $"  mailbox        {MailboxCommand.Messages(server).Count()} message(s) in {server.Settings.MailStoragePath}",
                 $"  accounts       {(accounts.Count > 0 ? String.Join(", ", accounts.Select(account => account.Name)) : "none - nobody can relay")}",
+                .. Banner.Certificate(server).Select((line, index) => (index == 0 ? "  certificate" : "").PadRight(17) + line),
                 $"  SSH            {(server.SSH is SSHService ssh ? $"{ssh.Sessions.Count} session(s) on {ssh.URL} - 'who' lists them" : "off")}",
                 $"  console log    from {CLILogger.Name(server.Logger.MinimumLevel)} up"
             ]);
@@ -85,7 +86,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         public override String Help()
 
-            => $"{CommandName} - uptime, the outbound queue, the mailbox and the accounts at a glance";
+            => $"{CommandName} - uptime, the outbound queue, the mailbox, the accounts and the certificate at a glance";
 
         #endregion
 

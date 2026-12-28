@@ -163,7 +163,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             foreach (var domain in receiving)
                 lines.Add($"_smtp._tls.{domain}.  IN TXT  \"v=TLSRPTv1; rua=mailto:{settings.TlsRptReportAddress}\"");
 
-            if (cli.Server.Certificate is { } certificate && !cli.Server.CertificateSelfSigned)
+            if (cli.Server.ACME is not null)
+            {
+                lines.Add("");
+                lines.Add("; No TLSA record for DANE: every renewal brings a new key, and a record for the");
+                lines.Add("; one before would have other servers refuse to deliver here.");
+            }
+
+            else if (cli.Server.Certificate is { } certificate && !cli.Server.CertificateSelfSigned)
             {
                 lines.Add("");
                 lines.Add("; DANE - optional, and only in a DNSSEC-signed zone: the key of this certificate.");

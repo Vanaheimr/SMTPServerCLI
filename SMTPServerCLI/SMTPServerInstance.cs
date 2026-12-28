@@ -54,6 +54,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         private readonly  CancellationTokenSource  stopping  = new();
         private           SMTPServer?              server;
         private           Task?                    serverTask;
+        private           X509Certificate2?        ownCertificate;
 
         #endregion
 
@@ -93,10 +94,18 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         public String                  CertificatePath          { get; private set; } = "";
 
         /// <summary>The server's certificate, for the banner and status.</summary>
-        public X509Certificate2?       Certificate              { get; private set; }
+        public X509Certificate2?       Certificate
+            => ACME?.Current?.Certificate ?? ownCertificate;
 
         /// <summary>Whether the certificate is self-signed - generated on a first start, most likely.</summary>
-        public Boolean                 CertificateSelfSigned    { get; private set; }
+        public Boolean                 CertificateSelfSigned
+            => Certificate is X509Certificate2 certificate && certificate.Subject == certificate.Issuer;
+
+        /// <summary>What fetches the certificate from Let's Encrypt; null where nothing does.</summary>
+        public ACMEService?            ACME                     { get; private set; }
+
+        /// <summary>How long it waits between two looks at an order: the tests' authority is quicker than most.</summary>
+        internal TimeSpan?             AcmePollInterval         { get; set; }
 
         /// <summary>The private DKIM key.</summary>
         public String                  DkimPrivateKeyPath
@@ -198,8 +207,20 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             }
 
-            Certificate           = X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, Settings.CertificatePassword);
-            CertificateSelfSigned = Certificate.Subject == Certificate.Issuer;
+            ownCertificate = X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, Settings.CertificatePassword);
+
+            // The one above is what is presented until the first certificate comes.
+            if (Settings.AcmeEnabled)
+            {
+
+                if (ACMEService.WhyNot(Settings) is String whyNot)
+                    throw new InvalidOperationException(whyNot);
+
+                ACME = new ACMEService(Settings, DNSClient, Logger, AcmePollInterval);
+
+            }
+
+            var ownChain = new ServerCertificateChain(ownCertificate);
 
             #endregion
 
@@ -322,6 +343,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 MailStoragePath          = Settings.MailStoragePath,
                 CertificatePath          = CertificatePath,
                 CertificatePassword      = Settings.CertificatePassword,
+                ServerCertificateSelector  = ACME is ACMEService acme
+                                                 ? _ => acme.Current ?? ownChain
+                                                 : null,
                 RequireStartTls          = Settings.RequireStartTls,
                 VerifyDkim               = Settings.VerifyDkim,
                 VerifySpf                = Settings.VerifySpf,
@@ -446,6 +470,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             if (serverTask.IsFaulted)
                 await serverTask;
+
+            // After the mail ports: a certificate is asked for once there is somebody to present it.
+            if (ACME is not null)
+                await ACME.Start();
 
             StartedAt = Timestamp.Now;
 
@@ -699,11 +727,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             if (server is not null)
                 await server.DisposeAsync();
 
+            if (ACME is not null)
+                await ACME.DisposeAsync();
+
             if (QueueProcessor is not null)
                 await QueueProcessor.DisposeAsync();
 
             MailQueue?.Dispose();
-            Certificate?.Dispose();
+            ownCertificate?.Dispose();
             stopping.Dispose();
 
         }

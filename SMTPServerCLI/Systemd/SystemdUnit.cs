@@ -104,6 +104,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
 
             var lowPorts = SMTPPorts(Settings).Where(port => port < 1024).ToArray();
 
+            // The socket unit binds the SMTP ports alone: the certificate authority's
+            // question comes to a port the server binds itself.
+            var lowAcme  = Settings.AcmeEnabled && Settings.AcmePort < 1024;
+
             yield return $"# {Name}.service - written by SMTPServerCLI --systemd-unit";
             yield return  "#";
             yield return $"#   ... --systemd-unit   | sudo tee /etc/systemd/system/{Name}.service";
@@ -142,9 +146,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
             yield return  "RestartSec=5s";
             yield return  "";
 
-            if (lowPorts.Length > 0)
+            if (lowPorts.Length > 0 || lowAcme)
             {
-                yield return $"# For {String.Join(", ", lowPorts)} without the socket unit; with it, both lines can go.";
+                yield return lowAcme
+                                 ? $"# For {Settings.AcmePort}, where the certificate authority asks, with the socket unit as well."
+                                 : $"# For {String.Join(", ", lowPorts)} without the socket unit; with it, both lines can go.";
                 yield return  "AmbientCapabilities=CAP_NET_BIND_SERVICE";
                 yield return  "CapabilityBoundingSet=CAP_NET_BIND_SERVICE";
             }

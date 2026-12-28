@@ -103,6 +103,19 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+        #region A certificate from Let's Encrypt (ACME, RFC 8555) — opt-in
+
+        /// <summary>Fetch the certificate for the hostname, and renew it. Needs the port below, reachable from the Internet.</summary>
+        public const Boolean   EnableAcme             = false;
+
+        /// <summary>The certificate authority: "letsencrypt", "letsencrypt-staging" or the URL of an ACME directory.</summary>
+        public const String    AcmeDirectory          = "letsencrypt";
+
+        /// <summary>Where the authority asks whether the hostname is this server's (http-01). Always 80 on the Internet; another one is for a port-forward.</summary>
+        public const UInt16    AcmePort               = 80;
+
+        #endregion
+
         #region Inbound authentication checks (SPF / DKIM / DMARC)
 
         // False skips the check; the stored .eml then records "none" for it.

@@ -24,4 +24,9 @@
     <ProjectReference Include="..\SMTPServerCLI\SMTPServerCLI.csproj" />
   </ItemGroup>
 
+  <!-- Hermod's certificate authority for tests: one file, without its whole test project. -->
+  <ItemGroup>
+    <Compile Include="..\libs\Hermod\HermodTests\ACME\TestACMEServer.cs" Link="Hermod\TestACMEServer.cs" />
+  </ItemGroup>
+
 </Project>

@@ -41,6 +41,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             "[--hostname <name>]", "[--local-domain <domain>]...",
             "[--port <number>]", "[--submission-port <number>]", "[--implicit-tls-port <number>]", "[--listen <address>]...",
             "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--require-starttls]",
+            "[--acme]", "[--acme-agree-tos]", "[--acme-directory <authority>]", "[--acme-contact <address>]", "[--acme-port <number>]",
             "[--dkim-domain <domain>]", "[--dkim-selector <selector>]",
             "[--smarthost <host[:port]>]", "[--smarthost-user <name>]", "[--smarthost-password <pw>]",
             "[--ssh-port <number>]", "[--ssh-any]", "[--no-ssh]", "[--authorize-ssh-key <account>=<file.pub>]...",
@@ -93,6 +94,18 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             foreach (var line in Switch("--certificate-password <pw>",     "the password of that file (default: that of the generated one)")) yield return line;
             foreach (var line in Switch("--require-starttls",              "refuse MAIL FROM on the MTA port before STARTTLS. Off by default, so " +
                                                                            "that plaintext peers still get their mail delivered")) yield return line;
+            yield return "";
+
+            yield return "A certificate from Let's Encrypt, fetched and renewed while the server runs:";
+            foreach (var line in Switch("--acme",                          "fetch one for the hostname - which has to lead here in the DNS, with port 80 " +
+                                                                           "reachable from the Internet: the authority asks there whether the name is yours")) yield return line;
+            foreach (var line in Switch("--acme-agree-tos",                "you agree to the authority's terms of service; it issues nothing " +
+                                                                           "otherwise. Let's Encrypt's: https://letsencrypt.org/repository/")) yield return line;
+            foreach (var line in Switch("--acme-directory <authority>",   $"{ACMEService.LetsEncrypt} (the default), {ACMEService.LetsEncryptStaging} - try with this one, " +
+                                                                           "its certificates are not trusted - or the URL of another's ACME directory")) yield return line;
+            foreach (var line in Switch("--acme-contact <address>",        "for the authority to write to, if you like")) yield return line;
+            foreach (var line in Switch("--acme-port <number>",           $"where it is answered (default: {Configuration.AcmePort}); the question always comes to " +
+                                                                           "port 80, another one here needs a port-forward from there")) yield return line;
             yield return "";
 
             yield return "DKIM signing of outgoing mail:";

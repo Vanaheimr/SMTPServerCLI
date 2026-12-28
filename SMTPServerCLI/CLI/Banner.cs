@@ -95,14 +95,13 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             Add("mail store",      settings.MailStoragePath);
             Add("accounts",        $"{accounts.Count} in {settings.UsersFilePath}, {Server.Aliases.Read().Count} alias(es)");
 
-            Add("TLS certificate", Server.Certificate is { } certificate
-                                       ? $"{certificate.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false)}" +
-                                         $"{(Server.CertificateSelfSigned ? ", self-signed" : "")}, " +
-                                         $"valid until {certificate.NotAfter:yyyy-MM-dd}"
-                                       : "none");
+            Add("TLS certificate", String.Join("\n", Certificate(Server)));
 
             Add("DKIM signing",    $"{settings.DkimSelector}._domainkey.{settings.DkimDomain} - 'dns' prints the record to publish");
-            Add("inbound checks",  "SPF, DKIM, DMARC, ARC - recorded in every stored message");
+            Add("inbound checks",  String.Join(", ", new[] { settings.VerifySpf   ? "SPF"   : null,
+                                                             settings.VerifyDkim  ? "DKIM"  : null,
+                                                             settings.VerifyDmarc ? "DMARC" : null,
+                                                             "ARC" }.OfType<String>()) + " - recorded in every stored message");
             Add("outbound",        settings.SmartHost is not null
                                        ? $"via smarthost {settings.SmartHost}:{settings.SmartHostPort}" +
                                          (settings.SmartHostUsername is not null ? $" as {settings.SmartHostUsername}" : "")
@@ -120,6 +119,35 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             lines.Add("");
 
             return lines;
+
+        }
+
+        #endregion
+
+        #region Certificate(Server)
+
+        /// <summary>
+        /// The certificate presented now, and where the next one comes from, in
+        /// one to three lines: for the banner, and for 'status' months later.
+        /// </summary>
+        public static IEnumerable<String> Certificate(SMTPServerInstance Server)
+        {
+
+            yield return Server.Certificate is { } certificate
+                             ? $"{certificate.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false)}" +
+                               $"{(Server.CertificateSelfSigned ? ", self-signed" : "")}, " +
+                               $"valid until {certificate.NotAfter:yyyy-MM-dd}"
+                             : "none";
+
+            if (Server.ACME is not ACMEService acme)
+                yield break;
+
+            yield return acme.Current is not null
+                             ? $"from {Server.Settings.AcmeDirectory}, renewed while the server runs"
+                             : $"until {Server.Settings.AcmeDirectory} has issued one for {String.Join(", ", acme.Names)}";
+
+            if (acme.LastError is String error)
+                yield return $"the last attempt failed: {error.ReplaceLineEndings(" ")}";
 
         }
 
@@ -182,9 +210,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                          " - older Hermod demo files did. That '*' is ignored: only a certificate whose thumbprint " +
                          "is written down for an account authenticates it. 'user remove <name>' tidies it away.");
 
-            if (Server.CertificateSelfSigned && Server.Settings.Hostname != "localhost")
+            if (Server.CertificateSelfSigned && Server.ACME is null && Server.Settings.Hostname != "localhost")
                 said.Add($"The TLS certificate is self-signed: replace {Server.CertificatePath} with a real one " +
-                         $"for {Server.Settings.Hostname}, or give --certificate <file.pfx>.");
+                         $"for {Server.Settings.Hostname}, give --certificate <file.pfx>, or have --acme fetch one.");
 
             if (Server.Certificate is { } certificate && !certificate.MatchesHostname(Server.Settings.Hostname))
                 said.Add($"The TLS certificate is not for '{Server.Settings.Hostname}': " +

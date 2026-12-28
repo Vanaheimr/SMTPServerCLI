@@ -86,7 +86,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
             Configure?.Invoke(settings);
 
-            var server     = new TestServer(directory, new SMTPServerInstance(settings, new CLILogger(null)));
+            var server     = new TestServer(directory, new SMTPServerInstance(settings, new CLILogger(null)) {
+                                                           AcmePollInterval = TimeSpan.FromMilliseconds(50)
+                                                       });
 
             await server.Instance.Start();
 

@@ -87,6 +87,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         private static readonly (String Name, String Text)[] sections = [
             ("listen",    "Where it listens."),
             ("tls",       "The certificate for STARTTLS and implicit TLS."),
+            ("acme",      "A certificate from Let's Encrypt, instead: fetched, and renewed."),
             ("checks",    "What is checked of mail from other servers."),
             ("dkim",      "Signing of outgoing mail."),
             ("outbound",  "Mail to other servers."),
@@ -110,7 +111,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                     s => s.MailStoragePath,             (s, v) => s.MailStoragePath = v),
 
             new    ("logLevel",                         $"What is written to the console: one of {String.Join(", ", CLILogger.Levels)}.",
-                    s => s.ConsoleLogLevel is LogLevel level ? CLILogger.Name(level) : null,
+                    s => CLILogger.Name(s.ConsoleLogLevel),
                     (s, v, _) => {
                         if (v.ValueKind != JsonValueKind.String || !CLILogger.TryParse(v.GetString()!, out var level))
                             return $"wants one of {String.Join(", ", CLILogger.Levels)}";
@@ -171,6 +172,31 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             Flag   ("tls.requireStartTls",              "Refuse mail from other servers that do not encrypt. Some still do not.",
                     s => s.RequireStartTls,             (s, v) => s.RequireStartTls = v),
+
+
+            Flag   ("acme.enabled",                     "Fetch one. The hostname has to lead here in the DNS, and port 80 has to be reachable from the Internet.",
+                    s => s.AcmeEnabled,                 (s, v) => s.AcmeEnabled = v),
+
+            Flag   ("acme.agreeToTerms",                "You agree to the terms of service of the certificate authority; it issues nothing otherwise. Let's Encrypt's: https://letsencrypt.org/repository/",
+                    s => s.AcmeAgreeToTerms,            (s, v) => s.AcmeAgreeToTerms = v),
+
+            new    ("acme.directory",                   $"The authority: {ACMEService.LetsEncrypt}, {ACMEService.LetsEncryptStaging} - try with this one first, its certificates are not trusted - or the URL of an ACME directory.",
+                    s => s.AcmeDirectory,
+                    (s, v, _) => {
+                        if (v.ValueKind != JsonValueKind.String || ACMEService.DirectoryURL(v.GetString()!) is null)
+                            return $"wants {ACMEService.LetsEncrypt}, {ACMEService.LetsEncryptStaging} or an https URL";
+                        s.AcmeDirectory = v.GetString()!;
+                        return null;
+                    }),
+
+            Mailbox("acme.contact",                     "An address for the authority to write to, if you like.",
+                    s => s.AcmeContact,                 (s, v) => s.AcmeContact = v),
+
+            List   ("acme.names",                       "The names the certificate is for. Empty: the hostname.",
+                    s => s.AcmeNames,                   (s, v) => { s.AcmeNames = [.. v.Distinct()]; return null; }),
+
+            Port   ("acme.port",                        "Where the authority's question is answered. It always comes to port 80: another one here needs a port-forward from there.",
+                    s => s.AcmePort,                    (s, v) => s.AcmePort = v),
 
 
             Flag   ("checks.spf",                       "Whether the sending server may send for the domain (SPF).",

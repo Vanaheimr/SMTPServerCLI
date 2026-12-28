@@ -97,6 +97,28 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+        #region A certificate from Let's Encrypt (ACME)
+
+        /// <summary>Fetch the certificate, and renew it - see <see cref="ACMEService"/>.</summary>
+        public Boolean          AcmeEnabled               { get; set; } = Configuration.EnableAcme;
+
+        /// <summary>The certificate authority: "letsencrypt", "letsencrypt-staging" or the URL of an ACME directory.</summary>
+        public String           AcmeDirectory             { get; set; } = Configuration.AcmeDirectory;
+
+        /// <summary>Whether the operator agreed to the authority's terms of service. Never by default: only they can.</summary>
+        public Boolean          AcmeAgreeToTerms          { get; set; }
+
+        /// <summary>An e-mail address for the authority to write to; null for none.</summary>
+        public String?          AcmeContact               { get; set; }
+
+        /// <summary>The names the certificate is for; none for the hostname.</summary>
+        public List<String>     AcmeNames                 { get; set; } = [];
+
+        /// <summary>The port http-01 is answered on.</summary>
+        public UInt16           AcmePort                  { get; set; } = Configuration.AcmePort;
+
+        #endregion
+
         #region Inbound checks
 
         public Boolean          VerifySpf                 { get; set; } = Configuration.VerifySpf;

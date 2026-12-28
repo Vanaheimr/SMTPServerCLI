@@ -100,12 +100,13 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                     SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse }
                         => $"The SMTP server could not start: one of its ports - {settings.Port}, {settings.SubmissionPort}, " +
-                           $"{settings.ImplicitTlsPort}{(settings.SSHEnabled ? $", SSH {settings.SSHPort}" : "")} - is in use already. " +
+                           $"{settings.ImplicitTlsPort}{(settings.SSHEnabled ? $", SSH {settings.SSHPort}" : "")}" +
+                           $"{(settings.AcmeEnabled ? $", {settings.AcmePort} for the certificate authority" : "")} - is in use already. " +
                             "Another instance? --port, --submission-port, --implicit-tls-port and --ssh-port choose others.",
 
                     SocketException { SocketErrorCode: SocketError.AccessDenied }
                         => $"The SMTP server could not start: it may not bind one of its ports - {settings.Port}, " +
-                           $"{settings.SubmissionPort}, {settings.ImplicitTlsPort}. Ports below 1024 need privileges: " +
+                           $"{settings.SubmissionPort}, {settings.ImplicitTlsPort}{(settings.AcmeEnabled ? $", {settings.AcmePort}" : "")}. Ports below 1024 need privileges: " +
                             "CAP_NET_BIND_SERVICE on Linux, or a port-forward.",
 
                     System.Security.Cryptography.CryptographicException
@@ -322,6 +323,41 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                     #endregion
 
+                    #region A certificate from Let's Encrypt
+
+                    case "--acme":
+                        Settings.AcmeEnabled = true;
+                        break;
+
+                    case "--acme-agree-tos":
+                        Settings.AcmeAgreeToTerms = true;
+                        break;
+
+                    case "--acme-directory":
+                        if (Value(Arguments, ref i, flag, "a certificate authority") is not String acmeDirectory)
+                            return 2;
+                        Settings.AcmeDirectory = acmeDirectory;
+                        break;
+
+                    case "--acme-contact":
+                        if (Value(Arguments, ref i, flag, "an e-mail address") is not String acmeContact)
+                            return 2;
+                        if (!SmtpPath.IsMailbox(acmeContact))
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{acmeContact}' is no address.");
+                            return 2;
+                        }
+                        Settings.AcmeContact = acmeContact;
+                        break;
+
+                    case "--acme-port":
+                        if (Port(Arguments, ref i, flag) is not UInt16 acmePort)
+                            return 2;
+                        Settings.AcmePort = acmePort;
+                        break;
+
+                    #endregion
+
                     #region DKIM
 
                     case "--dkim-domain":
@@ -473,13 +509,19 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 return 2;
             }
 
-            UInt16[] ports = Settings.SSHEnabled
-                                 ? [ Settings.Port, Settings.SubmissionPort, Settings.ImplicitTlsPort, Settings.SSHPort ]
-                                 : [ Settings.Port, Settings.SubmissionPort, Settings.ImplicitTlsPort ];
+            if (Settings.AcmeEnabled && ACMEService.WhyNot(Settings) is String whyNoCertificate)
+            {
+                Usage.Say(Console.Error, whyNoCertificate);
+                return 2;
+            }
+
+            UInt16[] ports = [ Settings.Port, Settings.SubmissionPort, Settings.ImplicitTlsPort,
+                               .. Settings.SSHEnabled  ? [ Settings.SSHPort  ] : Array.Empty<UInt16>(),
+                               .. Settings.AcmeEnabled ? [ Settings.AcmePort ] : Array.Empty<UInt16>() ];
 
             if (ports.Distinct().Count() < ports.Length)
             {
-                Usage.Say(Console.Error, $"The MTA, submission, implicit-TLS and SSH ports have to differ: {String.Join(", ", ports)}.");
+                Usage.Say(Console.Error, $"The MTA, submission, implicit-TLS, SSH and ACME ports have to differ: {String.Join(", ", ports)}.");
                 return 2;
             }
 
