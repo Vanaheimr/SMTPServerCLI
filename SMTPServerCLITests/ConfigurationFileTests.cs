@@ -185,6 +185,28 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         #endregion
 
+        #region AFileTheShellJustMade_IsNoMistakeWhileOneIsWritten()
+
+        /// <summary>
+        /// "--write-config > config/smtpserver.json" opens the file, empty, and then
+        /// starts the server, which looks for its settings there. Without
+        /// --write-config, an empty file is one that says nothing sensible.
+        /// </summary>
+        [Test]
+        public void AFileTheShellJustMade_IsNoMistakeWhileOneIsWritten()
+        {
+
+            using var shell = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+
+            Assert.Multiple(() => {
+                Assert.That(Program.LoadConfigurationFile([ "--config", directory, "--write-config" ],  new ServerSettings()),  Is.Null);
+                Assert.That(Program.LoadConfigurationFile([ "--config", directory ],                    new ServerSettings()),  Is.EqualTo(2));
+            });
+
+        }
+
+        #endregion
+
         #region EverySetting_IsWrittenAndReadBack()
 
         /// <summary>

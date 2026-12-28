@@ -34,8 +34,8 @@ inbound verify/decrypt), read receipts (MDN), and message importance/priority.
 > on an experimental domain. It is **not** ready to be a primary Internet-facing
 > MX for untrusted mail without the work listed under
 > [Production readiness](#production-readiness--limitations) — most importantly:
-> there is no anti-spam/abuse layer, recipients are accepted catch-all, and the
-> code has not been security audited. Read that section before deploying.
+> there is no anti-spam/abuse layer, and the code has not been security
+> audited. Read that section before deploying.
 
 ---
 
@@ -169,6 +169,11 @@ its `user` command; it still flags accounts that carry the demo passwords
 written down for the account - as Hermod's `FileUserStore` now does too - and
 reads the thumbprints the way the `user` command shows them.
 
+An account has the address of its name at every local domain, and more of them
+from `<mailstore>/aliases.txt` (the `alias` command). A recipient at a local
+domain that is nobody's is refused at `RCPT` with `550 5.1.1`
+(`IRecipientValidator`).
+
 ---
 
 ## Transport security (TLS)
@@ -184,9 +189,10 @@ reads the thumbprints the way the `user` command shows them.
   `STARTTLS` is not advertised (already encrypted) and cleartext-sensitive AUTH
   (`PLAIN`/`LOGIN`) is available immediately. Both STARTTLS and implicit TLS
   share one handshake path (`SMTPSession.EstablishTlsAsync`).
-- **Inbound** certificate: loaded from a PKCS#12 file; a self-signed cert is
-  auto-generated for testing. Replace with a real certificate for the MX
-  hostname in production.
+- **Inbound** certificate: fetched from Let's Encrypt, or another ACME
+  certificate authority ([RFC 8555](https://www.rfc-editor.org/rfc/rfc8555)),
+  and renewed while the server runs (`--acme`); or loaded from a PKCS#12 file.
+  Without either, a self-signed one is generated, which is for testing.
 - **Outbound** certificate validation is **policy-aware**
   (`SMTPOutboundClient.ValidateServerCertificate`):
   - *Opportunistic TLS* ([RFC 7435](https://www.rfc-editor.org/rfc/rfc7435),
@@ -200,7 +206,7 @@ reads the thumbprints the way the `user` command shows them.
   fetched via `_mta-sts` TXT + `https://mta-sts.<domain>/.well-known/mta-sts.txt`;
   MX hosts are filtered against the policy in enforce mode.
 - **DANE** ([RFC 7672](https://www.rfc-editor.org/rfc/rfc7672) / [RFC 6698](https://www.rfc-editor.org/rfc/rfc6698),
-  opt-in via `Configuration.EnableDane`): before delivering to an MX, `DaneResolver`
+  opt-in with `outbound.dane` in the configuration file): before delivering to an MX, `DaneResolver`
   (`DaneResolver.cs`) looks up `_25._tcp.<mx>` TLSA records and **DNSSEC-validates** them
   with Hermod's `DNSSECValidator` (full chain of trust to the IANA root).
   - *Secure* TLSA records → STARTTLS is **enforced** and the server certificate
@@ -217,8 +223,8 @@ reads the thumbprints the way the `user` command shows them.
   are returned. The `DNSSECValidator` performs real RRSIG signature verification
   (RSA-SHA1/256/512, ECDSA P-256/P-384, Ed25519/Ed448) and DS-based delegation
   walking; it is cross-checked against live signed zones (posteo.de, mailbox.org).
-- **TLS-RPT** ([RFC 8460](https://www.rfc-editor.org/rfc/rfc8460), opt-in via
-  `Configuration.EnableTlsRptReporting`): the outcome of every outbound TLS session (success or
+- **TLS-RPT** ([RFC 8460](https://www.rfc-editor.org/rfc/rfc8460), opt-in with
+  `reports.tls`): the outcome of every outbound TLS session (success or
   a typed failure — `starttls-not-supported`, `certificate-not-trusted`,
   `validation-failure`, `dnssec-invalid`) is recorded per recipient domain and
   policy type (`sts` / `tlsa` / `no-policy-found`). A background loop
@@ -228,7 +234,7 @@ reads the thumbprints the way the `user` command shows them.
   `multipart/report`, and enqueues it through the outbound queue (DKIM-signed).
   Counts are persisted so they survive a restart.
 
-  The **inbound** direction (opt-in via `Configuration.EnableTlsRptIngestion`) is handled by
+  The **inbound** direction (opt-in with `reports.tlsIngestion`) is handled by
   `TlsRptIngestor`: a message delivered to our `_smtp._tls` `rua` mailbox is
   detected (`report-type="tlsrpt"` / `application/tlsrpt` / `TLS-Report-Domain`),
   its `application/tlsrpt+gzip` (or `+json`) part is base64-decoded and gunzipped,
@@ -250,11 +256,11 @@ Inbound mail from unauthenticated senders is evaluated and the results are
 written into an `Authentication-Results` header
 ([RFC 8601](https://www.rfc-editor.org/rfc/rfc8601)) and stored `X-*` metadata.
 
-### SPF — [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208) ✅ complete
+### SPF — [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208) ✅
 
-- Mechanisms `all`, `ip4`, `ip6`, `a`, `mx`, `exists`, `include`; modifier
-  `redirect`. `ptr` is parsed and counted but not evaluated (deprecated per
-  §5.5). Unknown mechanisms → `PermError`.
+- Mechanisms `all`, `ip4`, `ip6`, `a`, `mx`, `ptr` (deprecated per §5.5, but
+  evaluated), `exists`, `include`; modifier `redirect`. The explanation of
+  `exp=` is not fetched. Unknown mechanisms → `PermError`.
 - Correct `include` result mapping (§5.2), dual-CIDR lengths, and the shared
   **10-DNS-lookup limit** (§4.6.4).
 - **Macro expansion** (§7): `s l o d i p v h`, digit/`r`/delimiter transformers,
@@ -567,7 +573,7 @@ The MDN carries the RFC 8098 `message/disposition-notification` part
 `Original-Message-ID`) and is stamped `Auto-Submitted: auto-replied` to prevent loops.
 Generating an MDN is normally a **mail-client** concern. As a convenience, the local
 delivery step can also do it automatically: `MdnGeneratingMailStorage` (an
-`IMailStorage` decorator, enabled with `Configuration.EnableAutoMdn`) emits an
+`IMailStorage` decorator, enabled with `reports.readReceipts`) emits an
 MDN per local recipient when a stored message requested one — reporting disposition
 `processed` / automatic-action (a delivery agent handled it, it was not *displayed*).
 This is opt-in and privacy-sensitive (RFC 8098 §2.1: automatic MDNs confirm a live
@@ -665,19 +671,21 @@ TLS-RPT).
 
 ## Configuration & running
 
-The bundled CLI is **configured in code — there are no environment variables.**
-Every default (hostname, ports, local domains, DKIM domain/selector, the
-reporting flags, smarthost, rate limits, queue tuning) is a typed constant in
-[`SMTPServerCLI/Configuration.cs`](SMTPServerCLI/Configuration.cs); edit it and
-rebuild to change one for good. The most common ones can also be changed for a
-single start with a switch (`--hostname`, `--local-domain`, `--port`,
-`--certificate`, `--smarthost`, … — `-h` lists them), which is written nowhere.
-Crypto material (a self-signed TLS certificate and the DKIM key pair) is
-generated on first run into the git-tracked `SMTPServerCLI/config/` folder, so a
-fresh clone runs as-is and the DKIM key can be committed to stay stable.
+The bundled CLI runs as it is, without any configuration. A server's own
+settings are kept in **`smtpserver.json`** in its configuration folder:
+hostname, ports, local domains, certificate, DKIM, smarthost, DANE, reports,
+rate limits and queue. `--write-config` prints one with every setting explained.
+The most common ones can also be changed for a single start with a switch
+(`--hostname`, `--local-domain`, `--port`, `--acme`, `--smarthost`, … — `-h`
+lists them), which goes over the file and is written nowhere. There are no
+environment variables.
+
+Keys (a self-signed TLS certificate, the DKIM key pair, the SSH host key) are
+generated on first run into `SMTPServerCLI/config/`, which git ignores. Back
+them up, and do not commit them: this repository is public.
 
 Once it runs, the server has a **command line** with Tab completion: `status`,
-`config`, `user` (accounts), `queue` (outbound queue), `mailbox` (received mail),
+`config`, `user` (accounts), `alias` (their other addresses), `queue` (outbound queue), `mailbox` (received mail),
 `dns` (the records to publish, and `dns check` whether they are), `testmail`,
 `log`, `who`. Under systemd or with redirected output there is no prompt and it
 simply runs until SIGTERM; the same command line is then reached **over SSH**
@@ -686,8 +694,8 @@ built on Hermod's SSH server.
 
 **See the CLI project's own guide —
 [`SMTPServerCLI/README.md`](SMTPServerCLI/README.md)** — for the switches, the
-commands, the `config/` vs `mailstore/` folder layout, user accounts, and a
-production deployment walkthrough (privileged ports, real certificate, systemd
+commands, the configuration file, the `config/` vs `mailstore/` folder layout, user accounts, and a
+production deployment walkthrough (privileged ports, certificate, systemd
 unit). Running it under systemd - with the SMTP ports bound by a socket unit, so
 that it needs no privilege for 25, 465 and 587 - is in
 [`docs/systemd.md`](docs/systemd.md).
@@ -733,7 +741,7 @@ senders without it.
 A single TXT record at the domain root:
 
 ```dns
-example.com.  IN TXT "v=spf1 mx a:mail.example.com -ip4:192.0.2.10 ~all"
+example.com.  IN TXT "v=spf1 mx a:mail.example.com ip4:192.0.2.10 ~all"
 ```
 
 - `mx` authorizes your MX hosts, `a:` / `ip4:` authorize specific hosts.
@@ -787,8 +795,8 @@ _smtp._tls.example.com. IN TXT "v=TLSRPTv1; rua=mailto:tls-reports@example.com"
 
 Senders that support TLS-RPT (Google, Microsoft, …) will then send daily
 aggregate reports about the success/failure of their TLS connections to your MX.
-Point `rua` at a local mailbox and set `Configuration.EnableTlsRptIngestion = true`
-to have the server parse and store them under `<mailstore>/tls-reports-received/`.
+Point `rua` at a local mailbox and set `reports.tlsIngestion` in the configuration
+file to have the server parse and store them under `<mailstore>/tls-reports-received/`.
 
 ### 8. DANE / TLSA (optional, **requires DNSSEC**) — pin your MX certificate
 
@@ -800,9 +808,13 @@ authenticate your MX certificate via DANE (RFC 7672). For a typical
 _25._tcp.mail.example.com. IN TLSA 3 1 1 <sha256-hex-of-cert-SubjectPublicKeyInfo>
 ```
 
+The record names one key, so it does not go with `--acme`, where every renewal
+brings a new one: a record for the key before would have other servers refuse to
+deliver to you.
+
 This is independent of the server's **outbound** DANE support, which validates
-*other* domains' TLSA records automatically when `Configuration.EnableDane = true` (no records of
-your own needed for that).
+*other* domains' TLSA records automatically when `outbound.dane` is set in the
+configuration file (no records of your own needed for that).
 
 ### Verify your setup
 
@@ -828,18 +840,21 @@ server's prompt — and read the *Show original* →
 
 ## Deployment
 
-1. **Real TLS certificate** for `mail.example.com` (e.g. Let's Encrypt); export
-   it as PKCS#12 and either replace `config/server.pfx` (password:
-   `Configuration.CertificatePassword`) or start with `--certificate <file.pfx>
-   --certificate-password <pw>`. Do not ship the self-signed default.
-2. **Bind to ports 25, 587 and 465** (465 needs a certificate). This needs
-   elevated privileges or a capability/`setcap`; or run behind a port-forward.
-3. **Open the firewall** for 25/587/465 inbound and **25 outbound** (many
-   networks block outbound 25 — you then need a smarthost).
+1. **Real TLS certificate** for `mail.example.com`: `--acme --acme-agree-tos`
+   fetches one from Let's Encrypt and renews it. Try with `--acme-directory
+   letsencrypt-staging` first. Or give one of your own as PKCS#12, with
+   `--certificate <file.pfx> --certificate-password <pw>`.
+2. **Bind to ports 25, 587 and 465**, and 80 for `--acme`. This needs elevated
+   privileges or a capability/`setcap`; or run behind a port-forward, or under
+   systemd (see [`docs/systemd.md`](docs/systemd.md)).
+3. **Open the firewall** for 25/587/465 inbound (and 80 for `--acme`), and **25
+   outbound** (many networks block outbound 25 — you then need a smarthost).
 4. **Static IP with matching PTR** (see DNS guide) and not on any blocklist.
 5. **Accounts:** keep the generated `admin` password or set a new one with
    `user passwd admin`; add one per sending client with `user add <name>`, or
-   pin its client certificate with `user pin <name> <thumbprint>`. Rotate
+   pin its client certificate with `user pin <name> <thumbprint>`. An account
+   gets mail for `<name>@` every local domain; `alias add` gives it more
+   addresses, `alias add *@example.com <name>` all that are nobody's. Rotate
    DKIM keys periodically (a new `--dkim-selector` gets a new key pair).
 6. **Monitor** the queue (`status`, `queue`), the logs, and DMARC/TLS reports.
 
@@ -849,17 +864,21 @@ server's prompt — and read the *Show original* →
 
 Honest list of what stands between this and a production Internet MX:
 
-- **No anti-spam / anti-abuse** — no greylisting, DNSBL/RBL, SpamAssassin/rspamd
-  integration, or reputation. An open MX is attacked immediately.
-- **Catch-all recipients** — any address at a local domain is accepted; there is
-  no mailbox-existence check, which enables backscatter.
+- **No anti-spam / anti-abuse** — no greylisting, SpamAssassin/rspamd
+  integration, or reputation. Hermod can ask DNS blocklists
+  (`SMTPServerConfig.DnsBlocklists`), but the CLI does not set any. An open MX is
+  attacked immediately.
+- **An account may send as anybody** — whoever signed in can use any address in
+  `MAIL FROM` and `From:`, of another account or another domain. The check needs
+  [Vanaheimr/Hermod#544](https://github.com/Vanaheimr/Hermod/pull/544).
 - **No mailbox access** — inbound mail is written as flat `.eml` files; no
   IMAP/POP for users to read it.
-- **Self-signed inbound cert by default** — must be replaced.
+- **Self-signed inbound cert by default** — `--acme` or `--certificate` replaces
+  it.
 - **Not security-audited** — the parsers process untrusted Internet input and
   have not been fuzzed or reviewed for DoS/injection.
-- **Operational gaps** — no mail-loop/`Received`-hop-count limit,
-  no metrics/alerting; queue durability is not battle-tested.
+- **Operational gaps** — no metrics/alerting; queue durability is not
+  battle-tested.
 - **Header internationalization** (RFC 2047 encoded-words / RFC 6532) is only
   partially handled.
 
@@ -871,9 +890,9 @@ core it is designed to be.
 
 ## Not implemented / roadmap
 
-- SPF `exp=` explanation strings and the `ptr` mechanism.
+- SPF `exp=` explanation strings.
 - A real mailbox store (IMAP/POP or Maildir) and quota handling.
-- Anti-spam / greylisting / DNSBL integration.
+- Anti-spam and greylisting, and DNS blocklists in the CLI.
 
 ---
 

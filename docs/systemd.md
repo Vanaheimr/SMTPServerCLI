@@ -15,8 +15,8 @@ The commands below are for that Linux machine.
 
 * **Its own user and files.** It runs as a user made for it
   (`DynamicUser=yes`) and sees the rest of the system read-only. The
-  certificate, the DKIM and SSH keys, `users.txt`, received mail and the queue
-  are in `/var/lib/smtpservercli`, which belongs to the service alone.
+  certificate, the DKIM and SSH keys, `users.txt`, `aliases.txt`, received mail
+  and the queue are in `/var/lib/smtpservercli`, which belongs to the service alone.
 * **The ports.** With the socket unit, systemd binds the SMTP ports and hands
   the listening sockets over when the server starts (socket activation). The
   server takes each by its port, binds none of them itself, and says so in the
@@ -88,6 +88,29 @@ with relative paths made absolute. Unless a switch says otherwise,
   | sudo tee /etc/systemd/system/smtpservercli.service
 ```
 
+Instead of the switches, a configuration file can say all of it, and what has no
+switch besides: DANE, reports, limits.
+
+```
+/opt/smtpservercli/SMTPServerCLI \
+    --hostname mail.example.com --local-domain example.com \
+    --port 25 --submission-port 587 --implicit-tls-port 465 \
+    --write-config \
+  | sudo tee /etc/smtpservercli/smtpserver.json
+sudo /opt/smtpservercli/SMTPServerCLI \
+    --config-file /etc/smtpservercli/smtpserver.json \
+    --authorize-ssh-key admin=/etc/smtpservercli/admin.pub \
+    --systemd-unit \
+  | sudo tee /etc/systemd/system/smtpservercli.service
+```
+
+The file can be root's alone (`sudo chmod 600`), which it should be with a
+password in it: the unit has systemd read it and give the service a copy
+(`LoadCredential=`). After a change to it, `sudo systemctl restart smtpservercli`
+is enough - unless it changes a port, the certificate file or the mail store,
+which are in the units as well: write those again. Use `--config-file` in step 4
+too.
+
 Add `--listen any` for a server whose MX name has an AAAA record: it then
 listens on IPv6 as well. Look at the unit before you go on. The comments at its
 top say the same as this page, in short.
@@ -114,7 +137,7 @@ to its own family, so an IPv4 client is seen as itself, not as
 `::ffff:a.b.c.d`. That is the address SPF and the blocklists are asked about.
 
 The server needs no capability then, and the two `CAP_NET_BIND_SERVICE` lines
-of the service unit can go. While the server restarts, connections wait in
+of the service unit can go - except with `--acme`, for port 80 (step 6). While the server restarts, connections wait in
 the sockets instead of being refused.
 
 A socket the server does not take, because it is on a port none of the
@@ -176,10 +199,23 @@ At that prompt, `status`, `queue`, `user` and `dns` work as at a terminal.
 
 ## 6. A real certificate
 
-The first start generates a self-signed certificate. For a real one, give the
-service a PKCS#12 file it can read with `--certificate` and
-`--certificate-password` in step 3. Or replace
-`/var/lib/smtpservercli/config/server.pfx` and restart the service.
+The first start generates a self-signed certificate. For one from Let's Encrypt,
+add `--acme --acme-agree-tos` to the switches in step 3, or set `acme.enabled`
+and `acme.agreeToTerms` in the configuration file. The second says that you agree
+to its terms of service, https://letsencrypt.org/repository/.
+
+Let's Encrypt asks on port 80 whether the hostname is yours. The server binds
+that port itself, also with the socket unit, which is for the SMTP ports. So the
+service unit written with `--acme` has `CAP_NET_BIND_SERVICE`; leave it in.
+Nothing else may listen on port 80, and the firewall has to let it through.
+
+Try with `--acme-directory letsencrypt-staging` first. `systemctl start` does not
+wait for the certificate: until it comes, the server presents the self-signed
+one. The journal says when it came, and `status` at the prompt until when it is
+valid. Renewals need no restart.
+
+For a certificate of your own, give the service a PKCS#12 file it can read with
+`--certificate` and `--certificate-password` in step 3.
 
 
 ## Updating
@@ -195,7 +231,8 @@ the socket unit, the SMTP ports stay bound during the update.
 
 If the switches changed, write the units again, as in steps 3 and 4. A
 service unit written before the server said `READY=1` has `Type=simple`; it
-still works, but write it again for `Type=notify`. Then run
+still works, but write it again for `Type=notify`. Units written now also do not
+restart a server whose configuration makes no sense (exit code 2). Then run
 `sudo systemctl daemon-reload`.
 
 
@@ -241,8 +278,10 @@ CI also installs both units under a real systemd - PID 1 of a Debian 13
 container - with [systemd-unit.sh](../.github/scripts/systemd-unit.sh), with
 and without the socket unit. It checks that `systemctl start` returns once the
 server said `READY=1` and the port greets at once, that the status line is
-there, that `first-start.txt` is 0600 and its password not in the journal, and
-that `systemctl stop` ends the server with 0. Locally, with Docker:
+there, that nothing the server wrote is open to other users, that
+`first-start.txt` is 0600 and its password not in the journal, and that
+`systemctl stop` ends the server with 0. The run with the socket unit takes its
+settings from a configuration file only root can read. Locally, with Docker:
 
 ```
 dotnet publish SMTPServerCLI --configuration Release --runtime linux-x64 --self-contained true --output publish/smtpservercli

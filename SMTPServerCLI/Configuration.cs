@@ -21,13 +21,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
     /// <summary>
     /// The defaults of this SMTP server instance.
     ///
-    /// Everything the server needs lives here in the repository - there are NO environment variables
-    /// to set on the host. To change a default for good, edit the values below and rebuild; to change
-    /// one for a single start, the switches (-h lists them) override the most common ones - hostname,
-    /// local domains, ports, certificate, DKIM domain/selector, smarthost, folders and the console
-    /// log level - without writing them anywhere. Crypto material (the TLS certificate and the DKIM
-    /// key pair) is generated on first run into the repo-tracked <c>config/</c> folder and can then be
-    /// committed; see <see cref="ServerSettings.ConfigDirectory"/>.
+    /// What one server does differently is said in its smtpserver.json - see
+    /// <see cref="ConfigurationFile"/> - or, for a single start, with a switch (-h lists them); there
+    /// are NO environment variables to set on the host. Keys are generated on first run into the
+    /// <c>config/</c> folder, which git ignores; see <see cref="ServerSettings.ConfigDirectory"/>.
     /// </summary>
     public static class Configuration
     {
@@ -96,8 +93,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         /// <summary>
         /// Password protecting the generated <c>config/server.pfx</c>. A self-signed certificate is
-        /// generated on first run; replace it with a real certificate (e.g. Let's Encrypt) for the MX
-        /// hostname before exposing the server to the Internet.
+        /// generated on first run; have --acme fetch a real one for the MX hostname, or name one with
+        /// --certificate, before exposing the server to the Internet. This password is in a public
+        /// repository and protects nothing: who may read the file does.
         /// </summary>
         public const String    CertificatePassword    = "smtp-test-password";
 

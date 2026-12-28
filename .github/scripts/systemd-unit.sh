@@ -46,16 +46,31 @@ for _ in $(seq 1 100); do
 done
 echo "systemd in the container: ${state:-not up}"
 
+# Docker mounts everything private; on a machine, systemd makes / shared. It
+# mounts a service's credentials in a namespace of its own, and without this
+# the service never sees them.
+in_container 'mount --make-rshared /'
+
 fault=0
 fail() { echo "  FAIL: $1"; fault=1; }
 
 run() {
 
-    local socket="$1"
+    local socket="$1" settings="$2"
     local switches="--hostname ci.example.org --local-domain example.org"
 
     echo
-    echo "=== $( [ "$socket" = yes ] && echo "with the socket unit" || echo "without the socket unit" )"
+    echo "=== $( [ "$socket" = yes ] && echo "with" || echo "without" ) the socket unit, settings from $settings"
+
+    # The same settings in a file only root can read: the service, which is not
+    # root, gets a copy from systemd (LoadCredential=).
+    if [ "$settings" = "a file" ]; then
+        in_container "mkdir -p /etc/smtpservercli && umask 077 &&
+                      printf '%s\n' '{ \"hostname\": \"ci.example.org\", \"localDomains\": [ \"example.org\" ],' \
+                                    '  \"limits\": { \"maxMessageSize\": 77777 },' \
+                                    '  \"tls\": { \"certificatePassword\": \"only-in-this-file\" } }' > /etc/smtpservercli/smtpserver.json"
+        switches="--config-file /etc/smtpservercli/smtpserver.json"
+    fi
 
     in_container "systemctl stop smtpservercli.service smtpservercli.socket 2>/dev/null
                   rm -f /etc/systemd/system/smtpservercli.*
@@ -75,6 +90,12 @@ run() {
     started="$(in_container 'systemctl start smtpservercli.service > /dev/null 2>&1; echo $?')"
     greeting="$(in_container 'exec 3<>/dev/tcp/127.0.0.1/2525 && IFS= read -r -t 10 line <&3 && printf "QUIT\r\n" >&3; echo "${line:-}"' 2>/dev/null | tr -d '\r')"
 
+    local size
+    size="$(in_container 'exec 3<>/dev/tcp/127.0.0.1/2525 && printf "EHLO ci.test\r\nQUIT\r\n" >&3 && timeout 10 grep -a -o "SIZE [0-9]*" <&3' 2>/dev/null)"
+
+    local open
+    open="$(in_container 'find /var/lib/private/smtpservercli -perm /077 | head')"
+
     local show
     show="$(in_container 'systemctl show smtpservercli.service -p Type -p ActiveState -p SubState -p StatusText')"
 
@@ -84,7 +105,7 @@ run() {
     journal="$(in_container 'journalctl -u smtpservercli --no-pager -o cat')"
 
     echo "  systemctl start   -> exit code $started"
-    echo "  port 2525         -> ${greeting:-nothing}"
+    echo "  port 2525         -> ${greeting:-nothing}, ${size:-no SIZE}"
     echo "$show" | sed 's/^/  /'
     echo "  first-start.txt   -> mode ${mode:-missing}"
 
@@ -93,6 +114,9 @@ run() {
     grep -qx "Type=notify"                         <<< "$show" || fail "the unit is not Type=notify"
     grep -qx "ActiveState=active"                  <<< "$show" || fail "the service is not active"
     grep -q  "^StatusText=Accepting mail on port"  <<< "$show" || fail "the server told systemd no status"
+    [ -z "$open" ]                                           || fail "open to other users: $open"
+    [ "$settings" != "a file" ] || [ "$size" = "SIZE 77777" ] || fail "the server does not have the settings of the file"
+    grep -q "other users of this machine"      <<< "$journal" && fail "the server takes systemd's copy of the settings for one others can read"
     [ "$mode" = 600 ]                                        || fail "first-start.txt is not 0600"
     if [ -z "$password" ]; then
         fail "first-start.txt names no password"
@@ -119,8 +143,8 @@ run() {
 
 }
 
-run no
-run yes
+run no  "switches"
+run yes "a file"
 
 echo
 [ "$fault" = 0 ] && echo "The units work under systemd." || echo "The units do not work under systemd."

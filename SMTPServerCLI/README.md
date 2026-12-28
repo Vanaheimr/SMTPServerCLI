@@ -3,7 +3,7 @@
 A **ready-to-run, self-contained SMTP server** built on the
 [Vanaheimr Hermod](https://github.com/Vanaheimr/Hermod) mail stack, with a
 command line to run it from. This project is the thin runnable *instance*: the
-wiring, the defaults, the crypto material and the prompt. It is meant to be
+wiring, the defaults, the configuration file, the keys and the prompt. It is meant to be
 deployed on a real server straight from this git repository. The protocol engine
 lives in Hermod and is documented there and in this repository:
 
@@ -16,22 +16,22 @@ lives in Hermod and is documented there and in this repository:
 
 This README covers only what is specific to the CLI.
 
-## Design: everything in the repository, nothing in the environment
+## Design: runs as it is, and one file says what is different
 
-- **Defaults are code.** Every setting is a strongly-typed constant in
-  [`Configuration.cs`](Configuration.cs). This includes the hostname, ports,
-  local domains, DKIM domain and selector, reporting flags, smarthost, rate
-  limits and queue tuning. To change a default for good, edit that file and
-  rebuild. There are **no** environment variables to set.
+- **It runs without any configuration.** The defaults are constants in
+  [`Configuration.cs`](Configuration.cs). There are **no** environment variables
+  to set.
+- **One file for a server's own settings.** `smtpserver.json` in the
+  configuration folder replaces defaults. See
+  [The configuration file](#the-configuration-file).
 - **Switches change one start.** The settings that are commonly changed for a
   single run have a switch: identity, ports, certificate, DKIM, smarthost,
-  folders and the console log. A switch overrides the default for that start and
-  is written nowhere. `-h` lists them.
-- **Crypto is generated into the repo.** On the first start the server writes a
-  self-signed TLS certificate and a DKIM key pair into the git-tracked
-  [`config/`](config/) folder. You can commit them, so that a fresh clone keeps
-  the same DKIM key and its published DNS record stays valid. See
-  [`config/README.md`](config/README.md).
+  folders and the console log. A switch goes over the file and is written
+  nowhere. `-h` lists them.
+- **Keys are generated, and stay private.** On the first start the server writes
+  a self-signed TLS certificate, a DKIM key pair and an SSH host key into
+  [`config/`](config/). Git ignores them, and under Linux only the server's own
+  account can read them. Back them up: see [`config/README.md`](config/README.md).
 
 ## Getting it
 
@@ -81,11 +81,14 @@ dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain
 
 | Switch | What it does |
 |--------|--------------|
-| `--hostname <name>` | The public hostname, used in the banner, EHLO and `Received` headers, and the domain reports are sent from. Default: `Configuration.Hostname` (`localhost`). |
+| `--hostname <name>` | The public hostname, used in the banner, EHLO and `Received` headers, and the domain reports are sent from. Default: `localhost`. |
 | `--local-domain <domain>` | A domain whose mail is stored here. Mail for any other domain is relayed, for authenticated accounts only. Can be given several times and replaces the configured list. `localhost` is always local. |
 | `--port`, `--submission-port`, `--implicit-tls-port <number>` | The MTA, submission and SMTPS ports. Defaults: 2525 / 2587 / 2465. On the Internet these are 25 / 587 / 465. |
-| `--listen <address>` | An address the three ports are bound on. `0.0.0.0` is every IPv4 address, `::` every IPv6 address, `any` both, `127.0.0.1` this host only. Can be given several times and replaces `Configuration.ListenAddresses` (default: `0.0.0.0`). An MX whose name has an AAAA record should listen on IPv6 too: `--listen any`. |
+| `--listen <address>` | An address the three ports are bound on. `0.0.0.0` is every IPv4 address, `::` every IPv6 address, `any` both, `127.0.0.1` this host only. Can be given several times and replaces the configured ones (default: `0.0.0.0`). An MX whose name has an AAAA record should listen on IPv6 too: `--listen any`. |
 | `--certificate <file.pfx>`, `--certificate-password <pw>` | Use a real certificate (PKCS#12) instead of the generated self-signed one. |
+| `--acme`, `--acme-agree-tos` | Fetch the certificate from Let's Encrypt, and renew it while the server runs. The second says that you agree to its [terms of service](https://letsencrypt.org/repository/); nothing is issued without. See [A certificate from Let's Encrypt](#a-certificate-from-lets-encrypt). |
+| `--acme-directory <authority>` | `letsencrypt` (the default), `letsencrypt-staging` to try with, or the URL of another authority's ACME directory. |
+| `--acme-contact <address>`, `--acme-port <number>` | An address for the authority to write to, and the port its question is answered on. Default: none, and 80. |
 | `--require-starttls` | Refuse `MAIL FROM` on the MTA port until STARTTLS has been negotiated. |
 | `--dkim-domain <domain>`, `--dkim-selector <selector>` | The DKIM `d=` and `s=` values. Without `--dkim-domain` the server signs as the first local domain other than `localhost`, the domain its mail is from, and as the hostname where there is none. A selector without a key yet gets a newly generated key pair. |
 | `--smarthost <host[:port]>`, `--smarthost-user <name>`, `--smarthost-password <pw>` | Relay all outgoing mail through this server instead of each recipient domain's MX. Use this where outbound port 25 is blocked. |
@@ -93,13 +96,64 @@ dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain
 | `--ssh-any` | Serve SSH on every address instead of the loopback only. |
 | `--no-ssh` | Do not serve the command line over SSH. |
 | `--authorize-ssh-key <account>=<file.pub>` | Let an account in over SSH with the public key in the file: an OpenSSH `.pub`, or what PuTTYgen saves. Can be given several times. |
-| `--config <dir>`, `--mailstore <dir>` | Override where the crypto material and the runtime data live. |
+| `--config-file <file>` | The configuration file. Default: `smtpserver.json` in the configuration folder, where there is one. |
+| `--write-config` | Write a configuration file to stdout instead of starting: every setting explained, with what the file and the other switches say in it. |
+| `--config <dir>`, `--mailstore <dir>` | Override where the keys and the runtime data live. |
 | `--verbose`, `--quiet`, `--log-level <level>` | How much of the log the console shows: `debug`, `info` (the default), `warning`, `error` or `off`. |
 | `--version` | Print the commit each assembly was built from, then exit. |
 | `--systemd-unit`, `--systemd-socket` | Write the systemd service unit, or the socket unit that binds the SMTP ports for it, to stdout instead of starting. The other switches on the line go into the unit. See [docs/systemd.md](../docs/systemd.md). |
 
 Exit codes: 0 after a requested stop, 1 when the server could not start (for
-example, a port is already in use), 2 when the switches were invalid.
+example, a port is already in use), 2 when the switches or
+the configuration file were invalid.
+
+### The configuration file
+
+Everything a server can be told is a line in `smtpserver.json`. DANE, the
+reports, the limits and the queue are set there alone. Write one, with what you
+know already as switches:
+
+```sh
+dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain example.org --write-config > SMTPServerCLI/config/smtpserver.json
+```
+
+It is JSON with comments. Every setting is in it with what it does, and those at
+their default are commented out:
+
+```jsonc
+{
+  "hostname": "mail.example.org",
+  "localDomains": ["example.org"],
+
+  "listen": {
+    "port": 25,
+    "submissionPort": 587,
+    "implicitTlsPort": 465
+  },
+  "outbound": {
+    // Hold a server to the key its domain publishes in TLSA records (DANE, RFC 7672).
+    "dane": true
+  },
+  "reports": {
+    "dmarc": true
+  },
+  "limits": {
+    "maxMessageSize": 52428800
+  }
+}
+```
+
+A default is replaced by the file, and the file by a switch. A setting that does
+not exist, or a value that makes no sense, ends the start with exit code 2 and
+says what would be right; nothing is ignored. The file is read at the start:
+restart the server after a change. Paths in it are relative to the file.
+
+If there is a password in it, take it away from others (`chmod 600`); the server
+warns if they can read it. Under systemd, the file can stay root's alone, see
+[docs/systemd.md](../docs/systemd.md).
+
+That mail is relayed for accounts only is not a setting: without it, the server
+would be an open relay.
 
 ## Typing at it
 
@@ -118,7 +172,7 @@ the outbound queue on disk for the next start.
 | Command | What it does |
 |---------|--------------|
 | `help` | Lists the commands. |
-| `status` | Shows uptime, the outbound queue (pending / deferred / in delivery / failed / delivered), the number of stored messages, the accounts and the log level. |
+| `status` | Shows uptime, the outbound queue (pending / deferred / in delivery / failed / delivered), the number of stored messages, the accounts, the certificate with its last renewal error, and the log level. |
 | `config` | Prints the banner again: ports, build, folders, certificate, DKIM, outbound route and reporting. |
 | `user [list]` | Lists the accounts and the SASL mechanisms each can use. Accounts with a well-known password are flagged. |
 | `user add <name> [<password>]` | Adds an account. Without a password, one is generated and shown once. |
@@ -126,6 +180,9 @@ the outbound queue on disk for the next start.
 | `user remove <name>` | Removes an account. |
 | `user pin <name> <thumbprint>` | Lets a client certificate authenticate the account with `AUTH EXTERNAL`. The thumbprint is SHA-1 or SHA-256 hex, with or without colons; openssl's whole output line is fine too. |
 | `user unpin <name> <thumbprint>` | Unpins it again. `*` removes the "any certificate" of older files. |
+| `alias [list]` | Lists the addresses accounts have beside the one of their own name. |
+| `alias add <address> <account>` | Gives an account an address: mail for it is accepted. `*@example.org` is every address of the domain that is nobody else's. |
+| `alias remove <address> [<account>]` | Takes it away, from one account or from all. |
 | `queue [list]` | Lists what waits to go out, including deferred mail, with its next attempt and last error. |
 | `queue failed` | Lists what gave up (the newest 50). |
 | `queue show <id>` | Shows one queue entry in full: envelope, subject, attempts, remote MX and its last answer. Tab completes the id, and a unique prefix is enough. |
@@ -134,7 +191,7 @@ the outbound queue on disk for the next start.
 | `mailbox [list [<count>]]` | Shows the newest received messages (default 20). Each line has the envelope, subject and the SPF/DKIM/DMARC results. |
 | `mailbox show <message>` | Prints a stored message (up to 200 lines). |
 | `mailbox delete <message>` | Deletes a stored message. |
-| `dns [records]` | Prints the DNS records this server needs: MX, A/AAAA, PTR, SPF, DKIM, DMARC, TLS-RPT, and DANE/TLSA when the certificate is a real one. The DKIM record is computed from the key the server actually signs with and is split into 255-character strings. |
+| `dns [records]` | Prints the DNS records this server needs: MX, A/AAAA, PTR, SPF, DKIM, DMARC, TLS-RPT, and DANE/TLSA when the certificate is one given with `--certificate`. The DKIM record is computed from the key the server actually signs with and is split into 255-character strings. |
 | `dns check` | Looks those records up through the server's own resolver and reports which are missing. It also checks whether the published DKIM key matches the server's key. |
 | `testmail <to> [<from>]` | Queues a short DKIM-signed test message to an external address. Read SPF, DKIM and DMARC from the recipient's "show original". |
 | `log [debug\|info\|warning\|error\|off]` | Shows or changes how much of the log the console shows. In an SSH session it changes only that session's log. |
@@ -203,8 +260,12 @@ instead. `--config` and `--mailstore` override either location.
 
 | Folder | Contents | Committed? |
 |--------|----------|------------|
-| [`config/`](config/) | TLS certificate, DKIM keys and SSH host key, generated on the first start, and the public keys of the SSH accounts (`config/ssh/authorized/`). | Tracked. Commit the keys if you want them to stay stable. |
-| `mailstore/` | Received `.eml` files, the outbound queue (`queue/pending`, `queue/failed`, `queue/delivered`), `users.txt` and the reporting state. | **Git-ignored**: runtime data, including credential hashes. |
+| [`config/`](config/) | TLS certificate, DKIM keys and SSH host key, generated on the first start, the public keys of the SSH accounts (`config/ssh/authorized/`), what `--acme` fetched (`config/acme/`), and `smtpserver.json`. | **Git-ignored**: private keys. Back it up. |
+| `mailstore/` | Received `.eml` files, the outbound queue (`queue/pending`, `queue/failed`, `queue/delivered`), `users.txt`, `aliases.txt` and the reporting state. | **Git-ignored**: runtime data, including credential hashes. |
+
+Under Linux and macOS, everything the server writes is its own account's alone
+(files 0600, folders 0700). Keys and `users.txt` left open by an older version
+are closed at the start; of a mail store that others can look into, it warns.
 
 ## User accounts
 
@@ -247,24 +308,66 @@ before, and is simply not offered `EXTERNAL`. A certificate is checked at
 Generated passwords are the safer choice. A password typed after `user add` or
 `user passwd` stays in the command line's history until the server stops.
 
+### Addresses
+
+An account has the address of its name at every local domain: with
+`--local-domain example.org`, `alice` gets the mail for `alice@example.org`, in
+whatever case it is written. An account whose name is an address,
+`carol@example.net`, has that one alone. Everything else is an alias, kept in
+`mailstore/aliases.txt`:
+
+```text
+alias add info@example.org alice
+alias add *@example.org admin
+```
+
+The second is a catch-all: what is nobody else's at `example.org`. A recipient at
+a local domain that is nobody's is refused at `RCPT` with `550 5.1.1`, so that
+whoever mistyped an address hears of it. Accepted without an account are
+`postmaster`, which RFC 5321 asks for, and the addresses reports come to
+(`dmarc-reports@` and `tls-reports@` the hostname, where that is a local domain).
+
+All mail is stored in the one mail store; the addresses decide what is accepted.
+
+## A certificate from Let's Encrypt
+
+```sh
+dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain example.org --acme --acme-agree-tos
+```
+
+- The hostname has to lead to this server in the DNS, and port 80 has to be
+  reachable from the Internet: Let's Encrypt asks there whether the name is
+  yours. The server answers that question on port 80 and nothing else. Where it
+  cannot bind 80, forward the port and name the other one with `--acme-port`.
+- **Try it first** with `--acme-directory letsencrypt-staging`. Its certificates
+  are trusted by nobody, but failed attempts do not count against the rate limits
+  of the real one. Each authority has a folder of its own in `config/acme/`, so
+  the test certificate is not taken for the real one.
+- The server starts at once with its self-signed certificate and presents the new
+  one from the next connection on. It renews without a restart, when the
+  authority suggests it. `status` shows until when it is valid, and what went
+  wrong if a renewal failed; then the server tries again by itself.
+- A certificate for more names is `acme.names` in the configuration file.
+- Every renewal brings a new key, so do not publish a TLSA record (DANE) for it.
+
 ## Running on a real Internet server
 
 1. **Set its identity.** Either start with `--hostname mail.example.com
    --local-domain example.com --port 25 --submission-port 587
-   --implicit-tls-port 465`, or set the same values in `Configuration.cs` and
-   rebuild.
+   --implicit-tls-port 465`, or put the same into the
+   [configuration file](#the-configuration-file).
 2. **Bind the privileged ports.** Ports 25, 587 and 465 are below 1024. Under
    systemd, the socket unit from `--systemd-socket` binds them and hands them
    over, so the server needs no privilege at all (step 7). Otherwise give it
    `CAP_NET_BIND_SERVICE`, or put a port-forward in front of the default ports.
-3. **Use a real TLS certificate** for the MX hostname, for example from Let's
-   Encrypt, exported as PKCS#12. Pass it with `--certificate` and
-   `--certificate-password`, or replace `config/server.pfx`.
+3. **Use a real TLS certificate** for the MX hostname: `--acme --acme-agree-tos`
+   [fetches one](#a-certificate-from-lets-encrypt) and renews it. Or pass one of
+   your own as PKCS#12 with `--certificate` and `--certificate-password`.
 4. **Publish DNS.** `dns` prints the records for this server, and `dns check`
    confirms they are published. The background on each record is in the
    [DNS setup guide](../README.md#dns-setup-guide).
 5. **Use a static IP with a matching PTR** (FCrDNS). Open the firewall for ports
-   25/587/465 inbound and 25 outbound, or use `--smarthost`. Make sure the IP is
+   25/587/465 inbound (80 as well for `--acme`) and 25 outbound, or use `--smarthost`. Make sure the IP is
    not on a blocklist.
 6. **Test it.** Send a message with `testmail you@gmail.com` and check
    *Show original*.
@@ -297,8 +400,9 @@ Generated passwords are the safer choice. A password typed after `user add` or
 dotnet test SMTPServerCLITests
 ```
 
-[`SMTPServerCLITests/`](../SMTPServerCLITests/) covers the switches, `users.txt`
-and the certificate lookup, the SSH accounts, and the server itself: started on
+[`SMTPServerCLITests/`](../SMTPServerCLITests/) covers the switches, the
+configuration file, `users.txt`, aliases and the certificate lookup, a
+certificate fetched from Hermod's test authority, the SSH accounts, and the server itself: started on
 free ports in a temporary folder, sent a message over SMTP, typed at through
 its commands and Tab completion, and signed in to over SSH with Hermod's own
 client. Nothing in it depends on name servers elsewhere.
@@ -307,7 +411,8 @@ client. Nothing in it depends on name servers elsewhere.
 on Windows and Debian 13, for every push and pull request. On Debian it also
 starts the program the way systemd does: no terminal, output into a file. It
 then checks that both SMTP ports greet with `220`, that SSH answers, and that
-SIGTERM stops the server with exit code 0. A second start runs under
+SIGTERM stops the server with exit code 0, and that no file it wrote is open to
+other users. A second start runs under
 `systemd-socket-activate`, which hands over the ports the way a `.socket` unit
 does: every SMTP port has to greet from the socket it was handed.
 
@@ -321,8 +426,8 @@ far each library is ahead of its pin.
 ## Status
 
 This is an RFC-conformant reference implementation, **not** a hardened
-production MX. It has no anti-spam or abuse layer, accepts any recipient at a
-local domain (catch-all), and has not been security-audited. Before exposing it
+production MX. It has no anti-spam or abuse layer, lets an account send as any
+address, and has not been security-audited. Before exposing it
 to untrusted mail, read the
 [production-readiness section](../README.md#production-readiness--limitations).
 

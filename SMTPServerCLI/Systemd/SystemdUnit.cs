@@ -144,6 +144,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Systemd
             yield return  "DynamicUser=yes";
             yield return  "Restart=on-failure";
             yield return  "RestartSec=5s";
+            yield return  "# 2: the switches or the configuration file make no sense. They will not in 5s.";
+            yield return  "RestartPreventExitStatus=2";
             yield return  "";
 
             if (lowPorts.Length > 0 || lowAcme)

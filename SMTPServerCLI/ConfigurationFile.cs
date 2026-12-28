@@ -361,7 +361,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             try
             {
                 document = JsonDocument.Parse(
-                               File.ReadAllText(file),
+                               ReadText(file),
                                new JsonDocumentOptions {
                                    CommentHandling           = JsonCommentHandling.Skip,
                                    AllowTrailingCommas       = true,
@@ -425,6 +425,22 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                 }
             }
+
+        }
+
+        #endregion
+
+        #region ReadText(Path)
+
+        /// <summary>
+        /// The text of a file, also while somebody has it open to write.
+        /// </summary>
+        internal static String ReadText(String Path)
+        {
+
+            using var reader = new StreamReader(new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+
+            return reader.ReadToEnd();
 
         }
 

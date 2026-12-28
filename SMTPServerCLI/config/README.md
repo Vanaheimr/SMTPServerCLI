@@ -12,6 +12,8 @@ is a private key that is published — for good, as the history keeps it. Only t
 | `dkim_<selector>.dns.txt` | The `TXT` record for `<selector>._domainkey.<domain>`, for the domain the key was generated with. The `dns` command prints the current record, already split into 255-character strings. | no |
 | `ssh/ssh_host_ed25519_key` | The SSH host key of the command line. Clients remember it; a new one looks to them like another machine. | **yes** |
 | `ssh/ssh_host_ed25519_key.pub` | Its public half. | no |
+| `smtpserver.json` | The settings of this server, if you wrote one: `--write-config` prints it. | if it holds a password |
+| `acme/<authority>/` | What `--acme` fetched: the key of the account there (`account.pem`), the certificate (`fullchain.pem`) and its key (`privkey.pem`). | **yes** |
 | `ssh/authorized/<account>` | The public keys an SSH account may sign in with, in OpenSSH's `authorized_keys` format. Written by `--authorize-ssh-key`, editable by hand. | no |
 
 **Back it up.** What is lost here is generated anew, and then the DKIM record in the DNS, the

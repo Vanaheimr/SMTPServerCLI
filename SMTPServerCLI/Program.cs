@@ -187,6 +187,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             }
 
+            // "--write-config > config/smtpserver.json": the shell made the file, empty,
+            // before it started this program to fill it.
+            if (named is null && Arguments.Contains("--write-config") && String.IsNullOrWhiteSpace(ConfigurationFile.ReadText(file)))
+                return null;
+
             var problems = ConfigurationFile.Load(file, Settings);
 
             foreach (var problem in problems)
