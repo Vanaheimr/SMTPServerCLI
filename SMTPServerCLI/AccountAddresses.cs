@@ -26,7 +26,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
     /// <summary>
     /// Whose an address is: what decides at RCPT whether there is anybody to
-    /// take mail for it.
+    /// take mail for it, and whether who signed in may send as it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -40,13 +40,20 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
     /// who mistyped never heard of it. Hermod never asks about the postmaster:
     /// RFC 5321 §4.5.1 has every server take the mail for it.
     /// </para>
+    /// <para>
+    /// The same addresses are the ones an account sends as, in MAIL FROM and in
+    /// the From: and Sender: of the message (RFC 6409 §6.1). An alias may be at a
+    /// domain that is not local: mail for it goes elsewhere, but whoever has it
+    /// may send as it.
+    /// </para>
     /// </remarks>
     /// <param name="Settings">What the server runs with: its local domains, and the addresses its reports come from.</param>
     /// <param name="Users">The accounts.</param>
     /// <param name="Aliases">Their other addresses.</param>
     public sealed class AccountAddresses(ServerSettings  Settings,
                                          UsersFile       Users,
-                                         AliasesFile     Aliases) : IRecipientValidator
+                                         AliasesFile     Aliases) : IRecipientValidator,
+                                                                    ISenderValidator
     {
 
         #region AccountsOf(Address)
@@ -113,6 +120,21 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                        : RecipientCheck.Unknown);
 
         }
+
+        #endregion
+
+        #region CheckAsync(user, address, ct)
+
+        /// <summary>
+        /// Whether an account may send as an address: where it is one of its own.
+        /// </summary>
+        public Task<SenderCheck> CheckAsync(String             user,
+                                            String             address,
+                                            CancellationToken  ct   = default)
+
+            => Task.FromResult(AccountsOf(address).Contains(user, StringComparer.OrdinalIgnoreCase)
+                                   ? SenderCheck.Accept
+                                   : SenderCheck.NotAllowed);
 
         #endregion
 

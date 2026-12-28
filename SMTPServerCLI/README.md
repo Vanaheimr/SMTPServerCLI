@@ -181,7 +181,7 @@ the outbound queue on disk for the next start.
 | `user pin <name> <thumbprint>` | Lets a client certificate authenticate the account with `AUTH EXTERNAL`. The thumbprint is SHA-1 or SHA-256 hex, with or without colons; openssl's whole output line is fine too. |
 | `user unpin <name> <thumbprint>` | Unpins it again. `*` removes the "any certificate" of older files. |
 | `alias [list]` | Lists the addresses accounts have beside the one of their own name. |
-| `alias add <address> <account>` | Gives an account an address: mail for it is accepted. `*@example.org` is every address of the domain that is nobody else's. |
+| `alias add <address> <account>` | Gives an account an address: mail for it is accepted, and the account may send as it. `*@example.org` is every address of the domain that is nobody else's. |
 | `alias remove <address> [<account>]` | Takes it away, from one account or from all. |
 | `queue [list]` | Lists what waits to go out, including deferred mail, with its next attempt and last error. |
 | `queue failed` | Lists what gave up (the newest 50). |
@@ -327,6 +327,15 @@ whoever mistyped an address hears of it. Accepted without an account are
 `postmaster`, which RFC 5321 asks for, and the addresses reports come to
 (`dmarc-reports@` and `tls-reports@` the hostname, where that is a local domain).
 
+The same addresses are the ones an account **sends as**. Signed in as `alice`,
+`MAIL FROM`, `From:` and `Sender:` have to be `alice@example.org` or one of the
+account's aliases; anything else is refused with `550 5.7.1`. An alias may be at a domain that
+is not local, for somebody who sends as an address they have elsewhere:
+
+```text
+alias add alice@elsewhere.example alice
+```
+
 All mail is stored in the one mail store; the addresses decide what is accepted.
 
 ## A certificate from Let's Encrypt
@@ -426,8 +435,8 @@ far each library is ahead of its pin.
 ## Status
 
 This is an RFC-conformant reference implementation, **not** a hardened
-production MX. It has no anti-spam or abuse layer, lets an account send as any
-address, and has not been security-audited. Before exposing it
+production MX. It has no anti-spam or abuse layer and has not been
+security-audited. Before exposing it
 to untrusted mail, read the
 [production-readiness section](../README.md#production-readiness--limitations).
 

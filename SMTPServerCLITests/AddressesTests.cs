@@ -75,6 +75,56 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         #endregion
 
+        #region AnAccountSendsAsItsOwnAddressesAlone()
+
+        /// <summary>
+        /// Signed in: its own address and its aliases, one at another domain among
+        /// them, in the envelope and in From:. Another's is 550 5.7.1, wherever it
+        /// stands.
+        /// </summary>
+        [Test]
+        [CancelAfter(30_000)]
+        public async Task AnAccountSendsAsItsOwnAddressesAlone(CancellationToken CancellationToken)
+        {
+
+            await using var server = await TestServer.Start();
+
+            await server.Type("user add bob");
+            await server.Type("user add alice alice-password");
+            await server.Type("alias add sales@example.org alice");
+            await server.Type("alias add alice@elsewhere.example alice");
+
+            using var client  = await server.SignIn("alice", "alice-password", CancellationToken);
+
+            Task<String> Send(String From, String? Author = null)
+                => client.Send(From, "bob@example.org", $"From: {Author ?? From}");
+
+            var own           = new[] { await Send("alice@example.org"),
+                                        await Send("Alice@Example.org"),
+                                        await Send("sales@example.org", "Sales <sales@example.org>"),
+                                        await Send("alice@elsewhere.example"),
+                                        await Send("", "alice@example.org") };
+
+            var others        = new[] { await Send("bob@example.org"),
+                                        await Send("nobody@example.org"),
+                                        await Send("postmaster@example.org"),
+                                        await Send("alice@third.example"),
+                                        await Send("alice@example.org", "\"alice@example.org\" <bob@example.org>"),
+                                        await Send("",                  "bob@example.org") };
+
+            await server.Type("alias remove sales@example.org");
+            var afterRemoval  = await Send("sales@example.org");
+
+            Assert.Multiple(() => {
+                Assert.That(own,           Has.All.StartsWith("250"));
+                Assert.That(others,        Has.All.StartsWith("550 5.7.1"));
+                Assert.That(afterRemoval,  Does.StartWith("550 5.7.1"));
+            });
+
+        }
+
+        #endregion
+
         #region ACatchAllTakesWhatIsNobodyElses()
 
         [Test]

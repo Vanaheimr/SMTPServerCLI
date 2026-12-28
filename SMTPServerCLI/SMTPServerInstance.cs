@@ -450,7 +450,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                          mailQueue:        MailQueue,
                          rateLimitConfig:  rateLimitConfig,
                          // Mail for an address at a local domain that is nobody's is refused.
-                         recipientValidator:  Addresses
+                         recipientValidator:  Addresses,
+                         // And whoever signed in sends as their own addresses alone.
+                         senderValidator:     Addresses
                      );
 
             // A bounce, a DSN or a report for one of this server's own

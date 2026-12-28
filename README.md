@@ -172,7 +172,9 @@ reads the thumbprints the way the `user` command shows them.
 An account has the address of its name at every local domain, and more of them
 from `<mailstore>/aliases.txt` (the `alias` command). A recipient at a local
 domain that is nobody's is refused at `RCPT` with `550 5.1.1`
-(`IRecipientValidator`).
+(`IRecipientValidator`). An account sends as its own addresses alone, in
+`MAIL FROM` and in `From:` and `Sender:`; any other is `550 5.7.1`
+(`ISenderValidator`, RFC 6409 §6.1).
 
 ---
 
@@ -868,9 +870,6 @@ Honest list of what stands between this and a production Internet MX:
   integration, or reputation. Hermod can ask DNS blocklists
   (`SMTPServerConfig.DnsBlocklists`), but the CLI does not set any. An open MX is
   attacked immediately.
-- **An account may send as anybody** — whoever signed in can use any address in
-  `MAIL FROM` and `From:`, of another account or another domain. The check needs
-  [Vanaheimr/Hermod#544](https://github.com/Vanaheimr/Hermod/pull/544).
 - **No mailbox access** — inbound mail is written as flat `.eml` files; no
   IMAP/POP for users to read it.
 - **Self-signed inbound cert by default** — `--acme` or `--certificate` replaces

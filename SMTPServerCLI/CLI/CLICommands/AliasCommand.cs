@@ -30,8 +30,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
     /// them, give an account one, take one away.
     /// </summary>
     /// <remarks>
-    /// Written to aliases.txt, which counts from the next RCPT on. Mail for an
-    /// address at a local domain that is nobody's is refused.
+    /// Written to aliases.txt, which counts from the next command on. Mail for an
+    /// address at a local domain that is nobody's is refused, and an account
+    /// sends as its own addresses alone.
     /// </remarks>
     /// <param name="CLI">The command line.</param>
     public class AliasCommand(SMTPCLI CLI) : ACLICommand<SMTPCLI>(CLI),
@@ -170,7 +171,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             => $"{CommandName} [list | add <address> <account> | remove <address> [<account>]] - " +
                 "the addresses accounts have beside their own name's; *@domain is every one that is nobody else's; " +
-                "mail for an address that is nobody's is refused";
+                "mail for an address that is nobody's is refused, and an account sends as its own alone";
 
         #endregion
 
