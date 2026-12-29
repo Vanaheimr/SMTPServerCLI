@@ -11,7 +11,7 @@ and [docs/systemd.md](docs/systemd.md); this is what they do not say.
 | `SMTPServerCLI/` | The server program: switches, configuration file, accounts, wiring, prompt. |
 | `SMTPServerCLITests/` | Its tests (NUnit). |
 | `libs/Hermod` | Submodule. **All of SMTP is here**, in `Hermod/SMTP/`: sessions, queue, DKIM, SPF, DMARC, ACME. |
-| `libs/Styx`, `libs/MetrologicalCBOR.NET` | Submodules Hermod is built on. |
+| `libs/Styx`, `libs/MetrologicalCBOR.NET`, `libs/TOTP.NET` | Submodules Hermod is built on. |
 | `.github/scripts/systemd-unit.sh` | Starts the published server under a real systemd, in a container. |
 
 A fault in the protocol is fixed in Hermod, not worked around here.
@@ -67,9 +67,8 @@ dotnet test SMTPServerCLITests/SMTPServerCLITests.csproj -c Release --no-build -
 - **A command at the prompt:** one file in `CLI/CLICommands/`. It is found by
   itself and registered nowhere.
 - **A test with a running server:** `TestServer.Start()` gives it free ports and
-  a folder of its own. Do not use fixed ports: another test run may be going
-  on beside yours.
-  Recipients have to exist: `await server.Type("user add bob")`.
+  a folder of its own. Do not use fixed ports: another test run may be going on
+  beside yours. Recipients have to exist: `await server.Type("user add bob")`.
 - **Documentation belongs to the change**: the README of `SMTPServerCLI`, and
   `docs/systemd.md` or the root README where they speak of it.
 
@@ -91,8 +90,7 @@ Follow the file you are in; it differs from the usual C# style:
 
 ## Submodules and commits
 
-- A change to Hermod, Styx or MetrologicalCBOR.NET is a pull request in that
-  repository. Only when it is merged does the submodule here advance, to a commit
+- A change to a library is a pull request in its own repository. Only when it is merged does the submodule here advance, to a commit
   on that library's `master`. Never pin a commit that is only on a branch.
 - When Hermod gets a new dependency next to it, that becomes a submodule under
   `libs/` too, and goes into `SMTPServerCLI.slnx` and `nightly.yml`. The project

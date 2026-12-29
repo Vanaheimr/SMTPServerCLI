@@ -56,7 +56,7 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata && git config --global --add safe.directory '*'
 
       # The libraries at the commits this repository pins: whether this
-      # combination of Hermod, Styx and MetrologicalCBOR.NET works is the
+      # combination of Hermod, Styx, MetrologicalCBOR.NET and TOTP.NET works is the
       # question asked here.
       - uses: actions/checkout@v7
         with:

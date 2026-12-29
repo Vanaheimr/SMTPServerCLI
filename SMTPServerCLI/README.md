@@ -426,7 +426,8 @@ other users. A second start runs under
 does: every SMTP port has to greet from the socket it was handed.
 
 CI tests the libraries under `libs/` at the commits this repository pins: Hermod,
-Styx, and MetrologicalCBOR.NET, which Styx looks for in the folder beside it. A
+and Styx, MetrologicalCBOR.NET and TOTP.NET, which it is built on and which are
+looked for in the folder beside it. A
 [nightly run](../.github/workflows/nightly.yml) builds and tests against the
 newest commit of their `master` instead, so that an API that changed under the
 server shows up the night it changed. It commits nothing; its summary says how
