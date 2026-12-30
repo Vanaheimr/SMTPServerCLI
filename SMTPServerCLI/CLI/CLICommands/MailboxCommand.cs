@@ -264,6 +264,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                              ? $" [SPF {Get("X-SPF-Result")}, DKIM {Get("X-DKIM-Result")}, DMARC {Get("X-DMARC-Result")}]"
                              : "";
 
+            // Only there where a DNS blocklist names the client: zone=answer, ...
+            if (Headers.ContainsKey("X-DNSBL"))
+                checks += $" [listed: {Get("X-DNSBL")}]";
+
             return $"{Name}  {Get("X-Envelope-From")} -> {Get("X-Envelope-To")}: {Get("Subject")}{checks}";
 
         }

@@ -123,6 +123,22 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+        #region DNS blocklists (RFC 5782) — opt-in
+
+        /// <summary>
+        /// The lists asked whether they name the address of a client, e.g. zen.spamhaus.org. None by
+        /// default: which one to trust, and whose terms to accept, is the operator's to decide.
+        /// </summary>
+        public static readonly String[]  BlocklistZones          = [];
+
+        /// <summary>What a client gets that one of them names: its mail is marked, until somebody has seen whom that would hit.</summary>
+        public const DnsBlocklistAction  BlocklistAction         = DnsBlocklistAction.Mark;
+
+        /// <summary>How long a list is waited for. One that does not answer names nobody.</summary>
+        public static readonly TimeSpan  BlocklistTimeout        = TimeSpan.FromSeconds(5);
+
+        #endregion
+
         #region Outbound DKIM signing
 
         /// <summary>

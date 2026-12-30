@@ -34,7 +34,7 @@ inbound verify/decrypt), read receipts (MDN), and message importance/priority.
 > on an experimental domain. It is **not** ready to be a primary Internet-facing
 > MX for untrusted mail without the work listed under
 > [Production readiness](#production-readiness--limitations) — most importantly:
-> there is no anti-spam/abuse layer, and the code has not been security
+> the only anti-spam measure is asking DNS blocklists, and the code has not been security
 > audited. Read that section before deploying.
 
 ---
@@ -46,6 +46,7 @@ inbound verify/decrypt), read receipts (MDN), and message importance/priority.
 - [Authentication (SASL)](#authentication-sasl)
 - [Transport security (TLS)](#transport-security-tls)
 - [Email authentication (SPF / DKIM / DMARC)](#email-authentication-spf--dkim--dmarc)
+- [DNS blocklists](#dns-blocklists)
 - [Message handling](#message-handling)
 - [Standards conformance](#standards-conformance)
 - [Testing & reference implementations](#testing--reference-implementations)
@@ -336,6 +337,25 @@ still trust them after SPF/DKIM break in transit.
 - Both directions are **cross-validated against Python `dkimpy`**: dkimpy verifies
   our 1- and 2-hop sealed chains as `cv=pass`, and our validator accepts a
   dkimpy-sealed message.
+
+---
+
+## DNS blocklists
+
+[RFC 5782](https://www.rfc-editor.org/rfc/rfc5782), opt-in with `blocklists` in
+the configuration file (`SMTPServerConfig.DnsBlocklists`). Whether a list names
+the address of a client is asked once a connection, when it brings mail for a
+local domain and is not signed in:
+
+- `reject` refuses its recipients at `RCPT` with `554 5.7.1` - all but the
+  postmaster (RFC 5321 §4.5.1). `mark` takes the mail and adds an `X-DNSBL`
+  header.
+- Any `A` record names the client (§6), whatever its value.
+- A list that names its test entry `127.0.0.1` answers every name, and is not used
+  (§5). A list that does not answer in time names nobody.
+
+How to set it up is in
+[`SMTPServerCLI/README.md`](SMTPServerCLI/README.md#dns-blocklists).
 
 ---
 
@@ -631,6 +651,7 @@ await sender.SendAsync(new EMailEnvelop(b) { Priority = 4 });   // MT-PRIORITY=4
 | 6376 | DKIM | ✅ complete, cross-validated |
 | 3156 / 1847 | OpenPGP/MIME (multipart/signed & /encrypted) | ✅ compose + inbound verify/decrypt; verifies raw on-wire bytes |
 | 8601 | Authentication-Results | ✅ |
+| 5782 | DNS blocklists | ✅ opt-in: refuse or mark, test entries checked |
 | 7435 | Opportunistic security (TLS) | ✅ outbound cert policy |
 | 7489 | DMARC | ✅ alignment + PSL + `rua`/`ruf` report generation |
 | 6591 | ARF (forensic reports) | ✅ (RUF) |
@@ -866,10 +887,9 @@ server's prompt — and read the *Show original* →
 
 Honest list of what stands between this and a production Internet MX:
 
-- **No anti-spam / anti-abuse** — no greylisting, SpamAssassin/rspamd
-  integration, or reputation. Hermod can ask DNS blocklists
-  (`SMTPServerConfig.DnsBlocklists`), but the CLI does not set any. An open MX is
-  attacked immediately.
+- **Little against spam** — [DNS blocklists](#dns-blocklists) can be asked, and
+  none is by default. There is no greylisting, SpamAssassin/rspamd integration,
+  or reputation. An open MX is attacked immediately.
 - **No mailbox access** — inbound mail is written as flat `.eml` files; no
   IMAP/POP for users to read it.
 - **Self-signed inbound cert by default** — `--acme` or `--certificate` replaces
@@ -891,7 +911,7 @@ core it is designed to be.
 
 - SPF `exp=` explanation strings.
 - A real mailbox store (IMAP/POP or Maildir) and quota handling.
-- Anti-spam and greylisting, and DNS blocklists in the CLI.
+- Greylisting and content-based anti-spam.
 
 ---
 

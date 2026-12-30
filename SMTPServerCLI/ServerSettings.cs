@@ -127,6 +127,47 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
+        #region DNS blocklists
+
+        /// <summary>The DNS blocklists (RFC 5782) asked about the address of a client that is not signed in; none: nobody is asked.</summary>
+        public List<String>        BlocklistZones             { get; set; } = [.. Configuration.BlocklistZones];
+
+        /// <summary>What a client gets that one of them names.</summary>
+        public DnsBlocklistAction  BlocklistAction            { get; set; } = Configuration.BlocklistAction;
+
+        /// <summary>How long a list is waited for.</summary>
+        public TimeSpan            BlocklistTimeout           { get; set; } = Configuration.BlocklistTimeout;
+
+        /// <summary>
+        /// Whether they are asked about loopback and private addresses too. No
+        /// list names those; settable for the tests, whose clients have no other.
+        /// </summary>
+        public Boolean             BlocklistPrivateAddresses  { get; set; }
+
+        /// <summary>
+        /// Whether a text can be the zone of a DNS blocklist.
+        /// </summary>
+        /// <remarks>
+        /// Asked while the settings are read: a list that cannot be asked names
+        /// nobody, and an URL in place of its zone would be a protection somebody
+        /// believes in. The name asked is at most 253 characters long (RFC 1035
+        /// 2.3.4), and an IPv6 address backwards takes 64 of them.
+        /// </remarks>
+        public static Boolean IsBlocklistZone(String Text)
+        {
+
+            var labels = Text.Split('.');
+
+            return Text.Length   <= 253 - 64 &&
+                   labels.Length >= 2        &&
+                   labels.All(label => label.Length is > 0 and <= 63 &&
+                                       label.All(c => Char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) &&
+                  !labels[^1].All(Char.IsAsciiDigit);
+
+        }
+
+        #endregion
+
         #region DKIM signing
 
         /// <summary>

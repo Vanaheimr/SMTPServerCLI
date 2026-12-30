@@ -121,6 +121,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
         [TestCase("""{ "reports": { "dmarcAddress": "reports" } }""",               "wants an address")]
         [TestCase("""{ "dkim": { "selector": "../key" } }""",                       "wants a selector")]
         [TestCase("""{ "tls": { "certificate": "nowhere.pfx" } }""",                "there is no file")]
+        [TestCase("""{ "blocklists": { "zones": "zen.example.org" } }""",         "wants a list")]
+        [TestCase("""{ "blocklists": { "zones": [ "https://example.org/list" ] } }""",  "which 'https://example.org/list' is not")]
+        [TestCase("""{ "blocklists": { "zones": [ "192.0.2.1" ] } }""",           "which '192.0.2.1' is not")]
+        [TestCase("""{ "blocklists": { "action": "refuse" } }""",                 "wants mark or reject")]
+        [TestCase("""{ "blocklists": { "timeoutSeconds": 0 } }""",                "wants a number from 1 to 60")]
         [TestCase("""{ "logLevel": "loud" }""",                                     "wants one of")]
         [TestCase("""{ "hostname": "a.example", "hostname": "b.example" }""",       "hostname",                            TestName = "The same setting twice")]
         [TestCase("""{ "hostname": """,                                             ConfigurationFile.FileName,            TestName = "Half a file")]
@@ -231,6 +236,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                     "tls.certificate"                      => certificate,
                     "listen.addresses"                     => new[] { "127.0.0.1", "::1" },
                     "localDomains"                         => new[] { "example.org" },
+                    "blocklists.zones"                     => new[] { "zen.example.org", "bl.example.net" },
+                    "blocklists.action"                    => "reject",
                     "acme.directory"                       => ACMEService.LetsEncryptStaging,
                     "acme.names"                           => new[] { "mail.example.org" },
                     "acme.contact"                         => "hostmaster@example.org",

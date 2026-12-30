@@ -102,6 +102,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                                              settings.VerifyDkim  ? "DKIM"  : null,
                                                              settings.VerifyDmarc ? "DMARC" : null,
                                                              "ARC" }.OfType<String>()) + " - recorded in every stored message");
+            Add("DNS blocklists",  settings.BlocklistZones.Count > 0
+                                       ? $"{String.Join(", ", settings.BlocklistZones)} - mail from a client one of them names is " +
+                                         (settings.BlocklistAction == DnsBlocklistAction.Reject ? "refused" : "marked (X-DNSBL)")
+                                       : "none");
             Add("outbound",        settings.SmartHost is not null
                                        ? $"via smarthost {settings.SmartHost}:{settings.SmartHostPort}" +
                                          (settings.SmartHostUsername is not null ? $" as {settings.SmartHostUsername}" : "")

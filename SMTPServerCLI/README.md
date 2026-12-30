@@ -110,7 +110,7 @@ the configuration file were invalid.
 ### The configuration file
 
 Everything a server can be told is a line in `smtpserver.json`. DANE, the
-reports, the limits and the queue are set there alone. Write one, with what you
+DNS blocklists, the reports, the limits and the queue are set there alone. Write one, with what you
 know already as switches:
 
 ```sh
@@ -188,7 +188,7 @@ the outbound queue on disk for the next start.
 | `queue show <id>` | Shows one queue entry in full: envelope, subject, attempts, remote MX and its last answer. Tab completes the id, and a unique prefix is enough. |
 | `queue flush` | Retries everything that is deferred, now. |
 | `queue remove <id>` | Drops a pending entry. No bounce is sent. |
-| `mailbox [list [<count>]]` | Shows the newest received messages (default 20). Each line has the envelope, subject and the SPF/DKIM/DMARC results. |
+| `mailbox [list [<count>]]` | Shows the newest received messages (default 20). Each line has the envelope, subject and the SPF/DKIM/DMARC results, and the DNS blocklists that name the sending server. |
 | `mailbox show <message>` | Prints a stored message (up to 200 lines). |
 | `mailbox delete <message>` | Deletes a stored message. |
 | `dns [records]` | Prints the DNS records this server needs: MX, A/AAAA, PTR, SPF, DKIM, DMARC, TLS-RPT, and DANE/TLSA when the certificate is one given with `--certificate`. The DKIM record is computed from the key the server actually signs with and is split into 255-character strings. |
@@ -359,6 +359,37 @@ dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain
 - A certificate for more names is `acme.names` in the configuration file.
 - Every renewal brings a new key, so do not publish a TLSA record (DANE) for it.
 
+## DNS blocklists
+
+A DNS blocklist says of an address whether spam comes from it. None is asked
+unless you name one in the [configuration file](#the-configuration-file):
+
+```jsonc
+{
+  "blocklists": {
+    "zones":  ["zen.spamhaus.org"],
+    "action": "mark"
+  }
+}
+```
+
+- **Start with `mark`**, the default: all mail is taken, and what a listed client
+  sent has an `X-DNSBL` header with the list and its answer. `mailbox` shows it as
+  `[listed: zen.spamhaus.org=127.0.0.4]`. When nothing is marked that you want,
+  change to `reject`: a listed client then gets `554` at `RCPT`, except for mail
+  to the postmaster.
+- **Use a name server of your own.** Many lists refuse questions that come through
+  a public one, such as 8.8.8.8. The server notices a list that names every
+  address, warns in the log and does not use it, so it then protects from
+  nothing. The server asks the name servers of the machine.
+- **Mind the terms.** Spamhaus, for example, is free for small, non-commercial
+  use alone. Where a list gives you a zone with a key in its name, `reject` tells
+  that name to every client it refuses, and `mark` writes it into the mail.
+- Nobody is asked about an account that is signed in, nor about loopback and
+  private addresses. Behind a proxy or a port-forward that hides the client's
+  address, a list is of no use.
+- A list that does not answer within `timeoutSeconds` (5) names nobody.
+
 ## Running on a real Internet server
 
 1. **Set its identity.** Either start with `--hostname mail.example.com
@@ -377,7 +408,8 @@ dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain
    [DNS setup guide](../README.md#dns-setup-guide).
 5. **Use a static IP with a matching PTR** (FCrDNS). Open the firewall for ports
    25/587/465 inbound (80 as well for `--acme`) and 25 outbound, or use `--smarthost`. Make sure the IP is
-   not on a blocklist.
+   not on a blocklist. To ask such lists about others, see
+   [DNS blocklists](#dns-blocklists).
 6. **Test it.** Send a message with `testmail you@gmail.com` and check
    *Show original*.
 7. **Run it as a service.** The server writes its own units: put
@@ -411,7 +443,7 @@ dotnet test SMTPServerCLITests
 
 [`SMTPServerCLITests/`](../SMTPServerCLITests/) covers the switches, the
 configuration file, `users.txt`, aliases and the certificate lookup, a
-certificate fetched from Hermod's test authority, the SSH accounts, and the server itself: started on
+certificate fetched from Hermod's test authority, DNS blocklists, the SSH accounts, and the server itself: started on
 free ports in a temporary folder, sent a message over SMTP, typed at through
 its commands and Tab completion, and signed in to over SSH with Hermod's own
 client. Nothing in it depends on name servers elsewhere.
@@ -436,8 +468,8 @@ far each library is ahead of its pin.
 ## Status
 
 This is an RFC-conformant reference implementation, **not** a hardened
-production MX. It has no anti-spam or abuse layer and has not been
-security-audited. Before exposing it
+production MX. Against spam it has DNS blocklists and nothing else, and it has
+not been security-audited. Before exposing it
 to untrusted mail, read the
 [production-readiness section](../README.md#production-readiness--limitations).
 

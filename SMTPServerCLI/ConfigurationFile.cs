@@ -89,6 +89,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             ("tls",       "The certificate for STARTTLS and implicit TLS."),
             ("acme",      "A certificate from Let's Encrypt, instead: fetched, and renewed."),
             ("checks",    "What is checked of mail from other servers."),
+            ("blocklists", "DNS blocklists: whether one names the address a mail comes from (RFC 5782)."),
             ("dkim",      "Signing of outgoing mail."),
             ("outbound",  "Mail to other servers."),
             ("reports",   "Reports to and from other servers, and receipts."),
@@ -207,6 +208,36 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             Flag   ("checks.dmarc",                     "What the domain in From: asks for when neither holds (DMARC).",
                     s => s.VerifyDmarc,                 (s, v) => s.VerifyDmarc = v),
+
+
+            List   ("blocklists.zones",                 "The lists asked about every client that is not signed in, e.g. zen.spamhaus.org. Mind their terms; many refuse what comes through a public name server.",
+                    s => s.BlocklistZones,
+                    (s, v) => {
+
+                        if (v.FirstOrDefault(zone => !ServerSettings.IsBlocklistZone(zone)) is String wrong)
+                            return $"wants the zones of DNS blocklists, like zen.spamhaus.org, which '{wrong}' is not";
+
+                        s.BlocklistZones = [.. v.Distinct()];
+                        return null;
+
+                    }),
+
+            new    ("blocklists.action",                "mark: take the mail of a client one of them names, and say so in it (X-DNSBL). reject: refuse it, but for the postmaster's.",
+                    s => s.BlocklistAction.ToString().ToLowerInvariant(),
+                    (s, v, _) => {
+
+                        switch (v.ValueKind == JsonValueKind.String ? v.GetString() : null)
+                        {
+                            case "mark":    s.BlocklistAction = DnsBlocklistAction.Mark;    return null;
+                            case "reject":  s.BlocklistAction = DnsBlocklistAction.Reject;  return null;
+                            default:        return "wants mark or reject";
+                        }
+
+                    }),
+
+            Number ("blocklists.timeoutSeconds",        "How long one is waited for. One that does not answer names nobody.",  1, 60,
+                    s => (Int32) s.BlocklistTimeout.TotalSeconds,
+                    (s, v) => s.BlocklistTimeout = TimeSpan.FromSeconds(v)),
 
 
             new    ("dkim.domain",                      "The d= domain. null: the first local domain other than localhost.",

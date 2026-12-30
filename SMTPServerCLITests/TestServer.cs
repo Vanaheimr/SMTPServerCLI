@@ -22,6 +22,8 @@ using System.Text;
 using System.Net.Sockets;
 using System.Net.Security;
 
+using org.GraphDefined.Vanaheimr.Hermod.DNS;
+
 #endregion
 
 namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
@@ -75,10 +77,17 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         #endregion
 
-        #region (static) Start(Configure = null, Directory = null)
+        #region (static) Start(Configure = null, Directory = null, NameServer = null)
 
+        /// <summary>
+        /// A server, started.
+        /// </summary>
+        /// <param name="Configure">What is different about it.</param>
+        /// <param name="Directory">Its folder; a new one when null.</param>
+        /// <param name="NameServer">The port of the name server on the loopback it asks; the machine's name servers when null.</param>
         public static async Task<TestServer> Start(Action<ServerSettings>?  Configure   = null,
-                                                   String?                  Directory   = null)
+                                                   String?                  Directory   = null,
+                                                   UInt16?                  NameServer  = null)
         {
 
             var directory  = Directory ?? NewFolder();
@@ -89,6 +98,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
             var server     = new TestServer(directory, new SMTPServerInstance(settings, new CLILogger(null)) {
                                                            AcmePollInterval = TimeSpan.FromMilliseconds(50)
                                                        });
+
+            if (NameServer is UInt16 port)
+                server.Instance.DNSClient.SetDNSServers([ new DNSServerConfig(IPv4Address.Localhost, IPPort.Parse(port)) ]);
 
             await server.Instance.Start();
 
@@ -111,15 +123,17 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         #endregion
 
-        #region Connect(CancellationToken) / SignIn(User, Password, CancellationToken)
+        #region Connect(CancellationToken, From = null) / SignIn(User, Password, CancellationToken)
 
         /// <summary>
         /// A mail server at the MTA port, after EHLO.
         /// </summary>
-        public async Task<Client> Connect(CancellationToken CancellationToken)
+        /// <param name="CancellationToken">When to give up.</param>
+        /// <param name="From">The loopback address it comes from; 127.0.0.1 when null.</param>
+        public async Task<Client> Connect(CancellationToken CancellationToken, System.Net.IPAddress? From = null)
         {
 
-            var client = await Client.Open(Instance.Settings.Port, CancellationToken);
+            var client = await Client.Open(Instance.Settings.Port, CancellationToken, From);
             await client.Say("EHLO client.test");
 
             return client;
@@ -186,7 +200,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
         public sealed class Client : IDisposable
         {
 
-            private readonly TcpClient          tcp = new();
+            private readonly TcpClient          tcp = new(AddressFamily.InterNetwork);
             private readonly CancellationToken  cancellationToken;
             private          Stream             stream  = Stream.Null;
             private          StreamReader       reader  = StreamReader.Null;
@@ -196,10 +210,13 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                 this.cancellationToken = CancellationToken;
             }
 
-            public static async Task<Client> Open(UInt16 Port, CancellationToken CancellationToken)
+            public static async Task<Client> Open(UInt16 Port, CancellationToken CancellationToken, System.Net.IPAddress? From = null)
             {
 
                 var client = new Client(CancellationToken);
+
+                if (From is not null)
+                    client.tcp.Client.Bind(new IPEndPoint(From, 0));
 
                 await client.tcp.ConnectAsync(System.Net.IPAddress.Loopback, Port, CancellationToken);
                 client.stream = client.tcp.GetStream();

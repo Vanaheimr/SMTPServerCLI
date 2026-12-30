@@ -350,6 +350,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 VerifyDkim               = Settings.VerifyDkim,
                 VerifySpf                = Settings.VerifySpf,
                 VerifyDmarc              = Settings.VerifyDmarc,
+                DnsBlocklists            = Settings.BlocklistZones.Count > 0
+                                               ? new DnsBlocklistConfig {
+                                                     Zones                  = Settings.BlocklistZones,
+                                                     Action                 = Settings.BlocklistAction,
+                                                     Timeout                = Settings.BlocklistTimeout,
+                                                     CheckPrivateAddresses  = Settings.BlocklistPrivateAddresses
+                                                 }
+                                               : null,
                 MaxMessageSize           = Settings.MaxMessageSize,
                 MaxRecipients            = Settings.MaxRecipients,
                 SessionTimeout           = Settings.SessionTimeout,
