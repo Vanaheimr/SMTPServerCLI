@@ -52,6 +52,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
         private DNSServer?                            dns;
         private readonly ConcurrentQueue<String>      asked      = [];
 
+        /// <summary>
+        /// What a list gives a customer as a label of its zone.
+        /// </summary>
+        private const String                          key        = "abcd2345efgh6789ijkl2345mn";
+
         #endregion
 
         #region SetUp() / TearDown()
@@ -78,7 +83,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                                          TimeSpan.          FromSeconds(86400),
                                          TimeSpan.          FromSeconds(300))).
                              Add(Entry("2.0.0.127.bl.test.", "127.0.0.2")).   // the test entry every list has
-                             Add(Entry("9.0.0.127.bl.test.", "127.0.0.4"));
+                             Add(Entry("9.0.0.127.bl.test.", "127.0.0.4")).
+                             Add(Entry($"2.0.0.127.{key}.bl.test.", "127.0.0.2")).
+                             Add(Entry($"9.0.0.127.{key}.bl.test.", "127.0.0.4"));
 
             // A UDP socket of a port of its own, handed to the DNS server, so
             // that the port is known before it starts.
@@ -201,6 +208,55 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                 Assert.That(mailbox.Single(line => line.Contains("alice@client.test")),  Does.EndWith("[listed: bl.test=127.0.0.4]"));
                 Assert.That(mailbox.Single(line => line.Contains("carol@client.test")),  Does.Not.Contain("listed"));
                 Assert.That(config,    Has.Some.Contains("bl.test - mail from a client one of them names is marked"));
+            });
+
+        }
+
+        #endregion
+
+        #region TheKeyInAZone_IsToldNobody(Action)
+
+        /// <summary>
+        /// The list is asked with the key, and named without it wherever somebody
+        /// may read it: the client, whoever gets the mail, and the journal, which
+        /// has the log and the lines 'config' prints as well.
+        /// </summary>
+        [TestCase("mark")]
+        [TestCase("reject")]
+        [CancelAfter(30_000)]
+        public async Task TheKeyInAZone_IsToldNobody(String Action, CancellationToken CancellationToken)
+        {
+
+            await using var server  = await Start($$"""{ "blocklists": { "zones": [ "{{key}}.bl.test" ], "action": "{{Action}}" } }""");
+
+            var log                 = new ConcurrentQueue<String>();
+            using var listener      = server.Instance.Logger.Listen(LogLevel.Debug, (level, line, colour) => log.Enqueue(line));
+            using var spammer       = await server.Connect(CancellationToken, listed);
+
+            var toAdmin       = await spammer.Send("alice@client.test", "admin@example.org");
+            var toPostmaster  = await spammer.Send("alice@client.test", "postmaster@example.org");
+            var mailbox       = await server.Type("mailbox");
+            var config        = await server.Type("config");
+            var mails         = Directory.GetFiles(server.Instance.Settings.MailStoragePath, "*.eml", SearchOption.AllDirectories).
+                                          Select(File.ReadAllText).
+                                          ToArray();
+
+            Assert.Multiple(() => {
+
+                Assert.That(asked,         Has.Some.EqualTo($"9.0.0.127.{key}.bl.test").IgnoreCase);
+
+                Assert.That(toAdmin,       Does.StartWith(Action == "reject" ? "554" : "250"));
+                Assert.That(toPostmaster,  Does.StartWith("250"));
+                Assert.That(mails,         Is.Not.Empty.And.Some.Contains("X-DNSBL: bl.test"));
+                Assert.That(mailbox,       Has.Some.Contains("[listed: bl.test=127.0.0.4]"));
+                Assert.That(config,        Has.Some.Contains(" bl.test - mail from a client"));
+
+                if (Action == "reject")
+                    Assert.That(log,       Has.Some.Contains("is on the DNS blocklist bl.test (127.0.0.4)"));
+
+                Assert.That(new[] { toAdmin, toPostmaster }.Concat(mails).Concat(mailbox).Concat(config).Concat(log),
+                            Has.None.Contains(key).IgnoreCase);
+
             });
 
         }

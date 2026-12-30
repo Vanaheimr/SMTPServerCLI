@@ -103,7 +103,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                                              settings.VerifyDmarc ? "DMARC" : null,
                                                              "ARC" }.OfType<String>()) + " - recorded in every stored message");
             Add("DNS blocklists",  settings.BlocklistZones.Count > 0
-                                       ? $"{String.Join(", ", settings.BlocklistZones)} - mail from a client one of them names is " +
+                                       ? $"{String.Join(", ", settings.BlocklistZones.Select(DnsBlocklistConfig.NameOf))} - mail from a client one of them names is " +
                                          (settings.BlocklistAction == DnsBlocklistAction.Reject ? "refused" : "marked (X-DNSBL)")
                                        : "none");
             Add("outbound",        settings.SmartHost is not null

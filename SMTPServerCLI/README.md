@@ -383,8 +383,12 @@ unless you name one in the [configuration file](#the-configuration-file):
   address, warns in the log and does not use it, so it then protects from
   nothing. The server asks the name servers of the machine.
 - **Mind the terms.** Spamhaus, for example, is free for small, non-commercial
-  use alone. Where a list gives you a zone with a key in its name, `reject` tells
-  that name to every client it refuses, and `mark` writes it into the mail.
+  use alone.
+- **A key in the zone stays here.** Some lists give you a zone of your own, such
+  as `<key>.zen.dq.spamhaus.net`. It is asked as it is, and called
+  `zen.dq.spamhaus.net` in the answer to the client, in the mail, in the log and
+  by `config`. A part of 16 or more letters and digits alone is taken for a key;
+  a shorter one is shown.
 - Nobody is asked about an account that is signed in, nor about loopback and
   private addresses. Behind a proxy or a port-forward that hides the client's
   address, a list is of no use.
