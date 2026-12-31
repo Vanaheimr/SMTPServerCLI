@@ -895,8 +895,10 @@ Honest list of what stands between this and a production Internet MX:
   IMAP/POP for users to read it.
 - **Self-signed inbound cert by default** — `--acme` or `--certificate` replaces
   it.
-- **Not security-audited** — the parsers process untrusted Internet input and
-  have not been fuzzed or reviewed for DoS/injection.
+- **Not security-audited** — the parsers process untrusted Internet input. Hermod
+  fuzzes them and the SMTP dialogue with random input in its tests, and checks
+  that their time does not grow with the square of the input; there is no
+  coverage-guided fuzzing, and nobody independent has reviewed them.
 - **Operational gaps** — no metrics/alerting; queue durability is not
   battle-tested.
 - **Header internationalization** (RFC 2047 encoded-words / RFC 6532) is only
