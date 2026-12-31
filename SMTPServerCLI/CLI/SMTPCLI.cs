@@ -18,7 +18,6 @@
 #region Usings
 
 using System.Reflection;
-using System.Runtime.InteropServices;
 
 using org.GraphDefined.Vanaheimr.CLI;
 
@@ -146,7 +145,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         #endregion
 
 
-        #region RunUntilStopped()
+        #region RunUntilStopped(Stopped)
 
         /// <summary>
         /// The console, until 'quit', Ctrl+C or SIGTERM: a prompt where somebody
@@ -166,7 +165,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         /// means stop as well.
         /// </para>
         /// </remarks>
-        public async Task RunUntilStopped()
+        /// <param name="Stopped">Completed once Ctrl+C or SIGTERM came, maybe before this is called: <see cref="StopRequest.Requested"/>.</param>
+        public async Task RunUntilStopped(Task Stopped)
         {
 
             var canBeTypedAt = !Console.IsInputRedirected &&
@@ -177,40 +177,16 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                                   : "Press Ctrl+C to stop. (No terminal here, so nothing to type at.)");
             Console.WriteLine();
 
-            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            void OnCancelKeyPress(Object? Sender, ConsoleCancelEventArgs Event)
-            {
-                Event.Cancel = true;
-                stopped.TrySetResult();
-            }
-
-            Console.CancelKeyPress += OnCancelKeyPress;
-
-            PosixSignalRegistration? terminated = null;
-
-            try
-            {
-                terminated = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => {
-                                 context.Cancel = true;
-                                 stopped.TrySetResult();
-                             });
-            }
-            catch (PlatformNotSupportedException)
-            {
-                // Where there is no SIGTERM there is nothing that sends one.
-            }
-
             var promptLeft = false;
 
             try
             {
 
                 if (canBeTypedAt)
-                    promptLeft = await Prompt(stopped.Task);
+                    promptLeft = await Prompt(Stopped);
 
                 else
-                    await stopped.Task;
+                    await Stopped;
 
             }
             finally
@@ -224,9 +200,6 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
                 if (promptLeft)
                     Console.WriteLine();
-
-                Console.CancelKeyPress -= OnCancelKeyPress;
-                terminated?.Dispose();
 
             }
 

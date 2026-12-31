@@ -164,7 +164,8 @@ log scrolls past above the prompt without breaking the line being typed.
   queue ids and stored messages.
 - **Up/Down** step through the history.
 - `quit`, **Ctrl+C** or a service manager's SIGTERM stop the server. Ctrl+C
-  also cancels a command that is still running.
+  also cancels a command that is still running. A stop that comes while the
+  server is still starting takes effect as soon as it has started.
 
 The server stops accepting connections, lets running sessions finish and leaves
 the outbound queue on disk for the next start.
@@ -447,7 +448,8 @@ dotnet test SMTPServerCLITests
 
 [`SMTPServerCLITests/`](../SMTPServerCLITests/) covers the switches, the
 configuration file, `users.txt`, aliases and the certificate lookup, a
-certificate fetched from Hermod's test authority, DNS blocklists, the SSH accounts, and the server itself: started on
+certificate fetched from Hermod's test authority, DNS blocklists, the SSH accounts, a stop during
+the start, and the server itself: started on
 free ports in a temporary folder, sent a message over SMTP, typed at through
 its commands and Tab completion, and signed in to over SSH with Hermod's own
 client. Nothing in it depends on name servers elsewhere.

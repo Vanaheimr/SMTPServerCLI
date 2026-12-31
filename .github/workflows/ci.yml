@@ -207,9 +207,8 @@ jobs:
           done
           submission="$(first_line 13587)"
 
-          # SIGTERM once the banner is out: a signal before the handler is
-          # there ends the process the default way, with 143.
-          for _ in $(seq 1 60); do grep -q "SMTP (MTA)" "$tmp/console.log" && break; sleep 0.5; done
+          # At once: a port answers before the start is through, and a stop in
+          # between has to end the server with 0 as well.
           kill -TERM "$pid" 2>/dev/null || true
           for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
           wait "$pid" 2>/dev/null

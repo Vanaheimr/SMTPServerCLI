@@ -77,6 +77,11 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             #region The server
 
+            // From before the start until after the shutdown: the ports answer
+            // before the start is through. Made before the server, so that it is
+            // let go of after it.
+            using var stop = new StopRequest();
+
             var logger = new CLILogger(settings.ConsoleLogLevel);
 
             // Made inside the try as well: what fails while the server is put
@@ -140,7 +145,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
             #region The command line, until 'quit', Ctrl+C or SIGTERM
 
-            await new SMTPCLI(server).RunUntilStopped();
+            await new SMTPCLI(server).RunUntilStopped(stop.Requested);
 
             logger.Log(LogLevel.Info, "Shutdown requested...");
 

@@ -32,7 +32,8 @@ The commands below are for that Linux machine.
   after this one. `systemctl status` shows its status line,
   `Accepting mail on port 25`.
 * **Stopping.** `systemctl stop` sends SIGTERM. The server stops accepting,
-  lets the sessions end and exits with 0.
+  lets the sessions end and exits with 0 - also when it is told to while it is
+  still starting.
 
 
 ## 1. Build it
