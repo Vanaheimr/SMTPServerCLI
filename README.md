@@ -230,7 +230,8 @@ domain that is nobody's is refused at `RCPT` with `550 5.1.1`
   `reports.tls`): the outcome of every outbound TLS session (success or
   a typed failure — `starttls-not-supported`, `certificate-not-trusted`,
   `validation-failure`, `dnssec-invalid`) is recorded per recipient domain and
-  policy type (`sts` / `tlsa` / `no-policy-found`). A background loop
+  policy type (`sts` / `tlsa` / `no-policy-found`), except for those that
+  deliver such a report. A background loop
   (`TlsRptReportService`) drains the aggregator once per interval and, for each
   domain that publishes a `_smtp._tls` policy with an `rua` mailto destination,
   builds the RFC 8460 §4 JSON, gzips it into an `application/tlsrpt+gzip`
