@@ -58,9 +58,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
             server = new SMTPServerInstance(new ServerSettings {
                                                 Hostname         = "mail.example.org",
                                                 LocalDomains     = [ "example.org" ],
-                                                Port             = FreePort(),
-                                                SubmissionPort   = FreePort(),
-                                                ImplicitTlsPort  = FreePort(),
+                                                Port             = TestServer.FreePort(),
+                                                SubmissionPort   = TestServer.FreePort(),
+                                                ImplicitTlsPort  = TestServer.FreePort(),
                                                 SSHEnabled       = false,
                                                 ConfigDirectory  = Path.Combine(directory, "config"),
                                                 MailStoragePath  = Path.Combine(directory, "mailstore"),
@@ -266,25 +266,6 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
             using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
 
             return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), null);
-
-        }
-
-        #endregion
-
-        #region (private static) FreePort()
-
-        private static UInt16 FreePort()
-        {
-
-            var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
-
-            listener.Start();
-
-            var port = (UInt16) ((IPEndPoint) listener.LocalEndpoint).Port;
-
-            listener.Stop();
-
-            return port;
 
         }
 

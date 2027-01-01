@@ -69,10 +69,10 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
             var settings = new ServerSettings {
                                Hostname         = "mail.example.org",
                                LocalDomains     = [ "example.org" ],
-                               Port             = FreePort(),
-                               SubmissionPort   = FreePort(),
-                               ImplicitTlsPort  = FreePort(),
-                               SSHPort          = FreePort(),
+                               Port             = TestServer.FreePort(),
+                               SubmissionPort   = TestServer.FreePort(),
+                               ImplicitTlsPort  = TestServer.FreePort(),
+                               SSHPort          = TestServer.FreePort(),
                                ConfigDirectory  = Path.Combine(directory, "config"),
                                MailStoragePath  = Path.Combine(directory, "mailstore"),
                                ConsoleLogLevel  = null,
@@ -394,28 +394,6 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
                 await Task.Delay(20, CancellationToken);
 
             }
-        }
-
-        #endregion
-
-        #region (private static) FreePort()
-
-        /// <summary>
-        /// A port nothing listens on right now.
-        /// </summary>
-        private static UInt16 FreePort()
-        {
-
-            var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
-
-            listener.Start();
-
-            var port = (UInt16) ((IPEndPoint) listener.LocalEndpoint).Port;
-
-            listener.Stop();
-
-            return port;
-
         }
 
         #endregion

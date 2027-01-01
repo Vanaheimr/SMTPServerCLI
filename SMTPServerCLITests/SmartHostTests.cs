@@ -122,7 +122,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
             var settings = new ServerSettings {
                                Hostname         = $"{Name}.example.org",
-                               Port             = FreePort(),
+                               Port             = TestServer.FreePort(),
                                SubmissionPort   = 0,
                                ImplicitTlsPort  = 0,
                                SSHEnabled       = false,
@@ -281,25 +281,6 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         #endregion
 
-
-        #region (private static) FreePort()
-
-        private static UInt16 FreePort()
-        {
-
-            var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
-
-            listener.Start();
-
-            var port = (UInt16) ((IPEndPoint) listener.LocalEndpoint).Port;
-
-            listener.Stop();
-
-            return port;
-
-        }
-
-        #endregion
 
     }
 

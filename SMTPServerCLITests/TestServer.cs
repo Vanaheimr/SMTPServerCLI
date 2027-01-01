@@ -165,14 +165,57 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI.Tests
 
         #region (static) FreePort()
 
+        /// <summary>
+        /// The ports handed out, each held by a UDP socket until this process ends.
+        /// </summary>
+        private static readonly List<Socket> heldPorts = [];
+
+        /// <summary>
+        /// A TCP port nothing listens on, which no other test gets: neither one
+        /// of this run, nor one of another run on the same machine.
+        /// </summary>
+        /// <remarks>
+        /// Between the search for a port and the start of the server the port is
+        /// free, and somebody else can take it. So it is not one of those the
+        /// operating system gives to outgoing connections and to whoever asks for
+        /// port 0: they begin at 32768 under Linux and at 49152 under Windows.
+        /// And a UDP socket stays at the same number, which is no obstacle to a
+        /// TCP server, but to the next one that looks for a port here. The
+        /// operating system closes it at the end of the process, however that
+        /// comes about.
+        /// </remarks>
         public static UInt16 FreePort()
         {
 
-            using var listener = new TcpListener(System.Net.IPAddress.Loopback, 0);
+            for (var attempt = 0; attempt < 1000; attempt++)
+            {
 
-            listener.Start();
+                var endPoint  = new IPEndPoint(System.Net.IPAddress.Loopback, Random.Shared.Next(20000, 32768));
+                var held      = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { ExclusiveAddressUse = true };
 
-            return (UInt16) ((IPEndPoint) listener.LocalEndpoint).Port;
+                try
+                {
+
+                    held.Bind(endPoint);
+
+                    using var listener = new TcpListener(endPoint) { ExclusiveAddressUse = true };
+                    listener.Start();
+
+                    lock (heldPorts)
+                        heldPorts.Add(held);
+
+                    return (UInt16) endPoint.Port;
+
+                }
+                catch (SocketException)
+                {
+                    // Somebody has it, or the operating system keeps it for itself.
+                    held.Dispose();
+                }
+
+            }
+
+            throw new InvalidOperationException("No free port between 20000 and 32767!");
 
         }
 

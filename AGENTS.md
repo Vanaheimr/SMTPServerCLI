@@ -68,7 +68,8 @@ dotnet test SMTPServerCLITests/SMTPServerCLITests.csproj -c Release --no-build -
   itself and registered nowhere.
 - **A test with a running server:** `TestServer.Start()` gives it free ports and
   a folder of its own. Do not use fixed ports: another test run may be going on
-  beside yours. Recipients have to exist: `await server.Type("user add bob")`.
+  beside yours. Any other port comes from `TestServer.FreePort()`, which no other
+  run is given. Recipients have to exist: `await server.Type("user add bob")`.
 - **Documentation belongs to the change**: the README of `SMTPServerCLI`, and
   `docs/systemd.md` or the root README where they speak of it.
 
