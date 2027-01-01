@@ -350,6 +350,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 VerifyDkim               = Settings.VerifyDkim,
                 VerifySpf                = Settings.VerifySpf,
                 VerifyDmarc              = Settings.VerifyDmarc,
+                RejectOnDmarcPolicy      = Settings.RejectOnDmarcPolicy
+                                               ? static (verification, client) => true
+                                               : null,
                 DnsBlocklists            = Settings.BlocklistZones.Count > 0
                                                ? new DnsBlocklistConfig {
                                                      Zones                  = Settings.BlocklistZones,

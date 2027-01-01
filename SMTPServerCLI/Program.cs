@@ -530,6 +530,13 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                 return 2;
             }
 
+            if (Settings.RejectOnDmarcPolicy && !Settings.VerifyDmarc)
+            {
+                Usage.Say(Console.Error, "\"checks.dmarcReject\" refuses what fails DMARC, and \"checks.dmarc\": false has nobody look: " +
+                                         "switch DMARC on, or the refusal off.");
+                return 2;
+            }
+
             if (Settings.AcmeEnabled && ACMEService.WhyNot(Settings) is String whyNoCertificate)
             {
                 Usage.Say(Console.Error, whyNoCertificate);

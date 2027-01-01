@@ -209,6 +209,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             Flag   ("checks.dmarc",                     "What the domain in From: asks for when neither holds (DMARC).",
                     s => s.VerifyDmarc,                 (s, v) => s.VerifyDmarc = v),
 
+            Flag   ("checks.dmarcReject",               "Refuse what fails DMARC when its domain says p=reject, in place of marking it. Mail that came through a mailing list is lost by it; RFC 9989 is against it. Wants checks.dmarc.",
+                    s => s.RejectOnDmarcPolicy,         (s, v) => s.RejectOnDmarcPolicy = v),
+
 
             List   ("blocklists.zones",                 "The lists asked about every client that is not signed in, e.g. zen.spamhaus.org. Mind their terms; many refuse what comes through a public name server.",
                     s => s.BlocklistZones,

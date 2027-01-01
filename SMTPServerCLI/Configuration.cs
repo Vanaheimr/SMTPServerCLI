@@ -121,6 +121,14 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         public const Boolean   VerifySpf              = true;
         public const Boolean   VerifyDmarc            = true;
 
+        /// <summary>
+        /// Whether a message that fails DMARC is refused because its domain says p=reject. Off: a
+        /// mailing list breaks the signature of its members' mail and is no forger, so a receiver
+        /// "MUST NOT reject incoming messages solely on the basis of a "p=reject" policy" (RFC 9989
+        /// section 7.4). Such a message is marked, as under p=quarantine.
+        /// </summary>
+        public const Boolean   RejectOnDmarcPolicy    = false;
+
         #endregion
 
         #region DNS blocklists (RFC 5782) — opt-in

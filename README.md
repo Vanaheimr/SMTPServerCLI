@@ -303,7 +303,11 @@ RFC 7489.
   `quarantine` **and under `reject`**: a receiver must not refuse a message for
   `p=reject` alone (§7.4), as every mailing list would lose mail by it. What is
   refused with `550` is a message whose SPF record disowns the client as well
-  (`-all`), and which no DKIM signature of its author's domain vouches for. In
+  (`-all`), and which no DKIM signature of its author's domain vouches for. An
+  operator who wants `p=reject` to refuse by itself says so with
+  `checks.dmarcReject` in the configuration file
+  (`SMTPServerConfig.RejectOnDmarcPolicy`; see
+  [`SMTPServerCLI/README.md`](SMTPServerCLI/README.md#refusing-what-fails-dmarc)). In
   the test mode `t=y` a policy counts one level weaker.
 - The **embedded Mozilla Public Suffix List** (`DNSVerifications/public_suffix_list.dat`;
   validated against all official `test_psl.txt` vectors) is asked only where there
@@ -662,7 +666,7 @@ await sender.SendAsync(new EMailEnvelop(b) { Priority = 4 });   // MT-PRIORITY=4
 | 8601 | Authentication-Results | ✅ |
 | 5782 | DNS blocklists | ✅ opt-in: refuse or mark, test entries checked |
 | 7435 | Opportunistic security (TLS) | ✅ outbound cert policy |
-| 9989 / 9990 / 9991 | DMARC (replace 7489) | ✅ walk up the DNS, alignment, `rua`/`ruf` report generation; `p=reject` alone refuses nothing |
+| 9989 / 9990 / 9991 | DMARC (replace 7489) | ✅ walk up the DNS, alignment, `rua`/`ruf` report generation; `p=reject` alone refuses nothing, unless told to |
 | 6591 | ARF (forensic reports) | ✅ (RUF) |
 | 2920 | PIPELINING | ✅ |
 | 8314 | Implicit TLS (port 465) | ✅ implicit-TLS submission |

@@ -101,7 +101,8 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
             Add("inbound checks",  String.Join(", ", new[] { settings.VerifySpf   ? "SPF"   : null,
                                                              settings.VerifyDkim  ? "DKIM"  : null,
                                                              settings.VerifyDmarc ? "DMARC" : null,
-                                                             "ARC" }.OfType<String>()) + " - recorded in every stored message");
+                                                             "ARC" }.OfType<String>()) + " - recorded in every stored message" +
+                                   (settings.RejectOnDmarcPolicy ? "; what fails DMARC under p=reject is refused" : ""));
             Add("DNS blocklists",  settings.BlocklistZones.Count > 0
                                        ? $"{String.Join(", ", settings.BlocklistZones.Select(DnsBlocklistConfig.NameOf))} - mail from a client one of them names is " +
                                          (settings.BlocklistAction == DnsBlocklistAction.Reject ? "refused" : "marked (X-DNSBL)")

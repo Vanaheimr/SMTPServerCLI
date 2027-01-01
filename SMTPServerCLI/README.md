@@ -110,7 +110,7 @@ the configuration file were invalid.
 ### The configuration file
 
 Everything a server can be told is a line in `smtpserver.json`. DANE, the
-DNS blocklists, the reports, the limits and the queue are set there alone. Write one, with what you
+inbound checks, the DNS blocklists, the reports, the limits and the queue are set there alone. Write one, with what you
 know already as switches:
 
 ```sh
@@ -359,6 +359,36 @@ dotnet run --project SMTPServerCLI -- --hostname mail.example.org --local-domain
   wrong if a renewal failed; then the server tries again by itself.
 - A certificate for more names is `acme.names` in the configuration file.
 - Every renewal brings a new key, so do not publish a TLSA record (DANE) for it.
+
+## Refusing what fails DMARC
+
+A domain can ask in DNS that mail in its name be refused when neither SPF nor DKIM
+vouches for it (`p=reject`). By default the server does not refuse a message for
+that alone: it takes it, and marks it with `X-DMARC-Quarantine: true`. A mailing
+list often breaks the signature of what its members write, and is no forger, which
+is why [RFC 9989](https://www.rfc-editor.org/rfc/rfc9989#section-7.4) tells
+receivers not to. What the domain's SPF record disowns as well (`-all`) is refused
+in any case.
+
+Where nobody reads mailing lists, have all of it refused, in the
+[configuration file](#the-configuration-file):
+
+```jsonc
+{
+  "checks": {
+    "dmarcReject": true
+  }
+}
+```
+
+- The sending server then gets `550 5.7.1`, and `config` says so under *inbound checks*.
+- **Mail from mailing lists gets lost**, when its author's domain says `p=reject`
+  and the list changes the message but keeps the author in `From:`. A list may also
+  take the recipient off after such refusals.
+- Mail to the postmaster is taken and marked all the same, so that somebody
+  refused by mistake can write to you.
+- It needs `checks.dmarc`, which is on by default. Without it, the server does not
+  start.
 
 ## DNS blocklists
 

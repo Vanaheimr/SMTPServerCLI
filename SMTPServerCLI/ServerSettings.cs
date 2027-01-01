@@ -125,6 +125,9 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
         public Boolean          VerifyDkim                { get; set; } = Configuration.VerifyDkim;
         public Boolean          VerifyDmarc               { get; set; } = Configuration.VerifyDmarc;
 
+        /// <summary>Whether p=reject alone refuses a message, as it did by RFC 7489, in place of marking it.</summary>
+        public Boolean          RejectOnDmarcPolicy       { get; set; } = Configuration.RejectOnDmarcPolicy;
+
         #endregion
 
         #region DNS blocklists
