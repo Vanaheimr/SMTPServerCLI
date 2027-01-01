@@ -185,7 +185,7 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
 
         #endregion
 
-        #region DMARC reporting (RFC 7489 §7) — opt-in
+        #region DMARC reporting (RFC 9990, RFC 9991) — opt-in
 
         public const Boolean   EnableDmarcReporting   = false;
         public const Boolean   EnableDmarcForensic    = false;

@@ -109,6 +109,17 @@ namespace org.GraphDefined.Vanaheimr.Hermod.SMTP.CLI
                            $"{(settings.AcmeEnabled ? $", {settings.AcmePort} for the certificate authority" : "")} - is in use already. " +
                             "Another instance? --port, --submission-port, --implicit-tls-port and --ssh-port choose others.",
 
+                    // Windows needs no privileges for any port. It says this of a
+                    // port somebody has on every address when it is asked for on
+                    // one, and of those it keeps for itself.
+                    SocketException { SocketErrorCode: SocketError.AccessDenied } when OperatingSystem.IsWindows()
+                        => $"The SMTP server could not start: one of its ports - {settings.Port}, {settings.SubmissionPort}, " +
+                           $"{settings.ImplicitTlsPort}{(settings.SSHEnabled ? $", SSH {settings.SSHPort}" : "")}" +
+                           $"{(settings.AcmeEnabled ? $", {settings.AcmePort} for the certificate authority" : "")} - is taken: by " +
+                            "another program that listens on every address, or by Windows itself, whose ports " +
+                            "'netsh interface ipv4 show excludedportrange protocol=tcp' lists. " +
+                            "--port, --submission-port, --implicit-tls-port and --ssh-port choose others.",
+
                     SocketException { SocketErrorCode: SocketError.AccessDenied }
                         => $"The SMTP server could not start: it may not bind one of its ports - {settings.Port}, " +
                            $"{settings.SubmissionPort}, {settings.ImplicitTlsPort}{(settings.AcmeEnabled ? $", {settings.AcmePort}" : "")}. Ports below 1024 need privileges: " +

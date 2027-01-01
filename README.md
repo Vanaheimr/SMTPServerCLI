@@ -84,13 +84,13 @@ this repository.
 | `IMailQueue` / `FileMailQueue` / `QueueProcessor` / `BounceHandler` / `RetryCalculator` | root | Persistent outbound queue (priority-ordered, `<mailstore>/queue/{pending,failed,delivered}`), retries, DSN failure/delay/success reports |
 | `EMail` + builders + `OpenPGP` | `EMail/` (namespace `Hermod.Mail`), `../BouncyCastle/OpenPGP*.cs` | Typed message model: HTML/text/multipart/attachments, OpenPGP sign/encrypt + inbound verify/decrypt (RFC 3156), read receipts (RFC 8098), importance (RFC 2156) |
 | `Dsn*` / `MtPriority` | `Dsn*.cs`, `RecipientDsn.cs`, `MtPriority.cs` | DSN request + report generation (RFC 3461/3464) and MT-PRIORITY (RFC 6710) parse/format |
-| `FileMailStorage` / `MdnGeneratingMailStorage` | `MailStorage/` | Stores inbound mail as `.eml` files; optionally answers read-receipt requests |
+| `FileMailStorage` / `MdnGeneratingMailStorage` | `MailStorage/` | Stores inbound mail as `.eml` files, one for the recipients in To and Cc and one for each blind one; optionally answers read-receipt requests |
 | `RequireTlsHandler` | `RequireTlsHandler.cs` | REQUIRETLS (RFC 8689) on `MAIL FROM` |
 | `MtaStsResolver` | `MtaStsResolver.cs`, `MtaStsPolicy.cs`, `MtaStsMode.cs` | RFC 8461 policy fetch (DNS TXT + HTTPS) |
 | `DaneResolver` + `DaneAuthenticator` | `DaneResolver.cs`, `DaneAuthenticator.cs`, `DaneResult.cs`, `DaneStatus.cs` | RFC 7672 DNSSEC-validated TLSA lookup + certificate matching |
 | `TlsRptResolver` + `TlsRptAggregator` + `TlsRptReportService` | `Reporting/TlsRpt*.cs` | RFC 8460 SMTP TLS Reporting (outbound TLS success/failure aggregate reports) |
 | `TlsRptIngestor` | `Reporting/TlsRptIngestor.cs` | RFC 8460 inbound report ingestion (decompress + parse TLS reports we receive) |
-| `DmarcReportService` + `DmarcAggregator` | `Reporting/` | RFC 7489 §7 aggregate (RUA) + forensic (RUF/ARF) report generation |
+| `DmarcReportService` + `DmarcAggregator` | `Reporting/` | Aggregate (RUA, RFC 9990) + failure (RUF/ARF, RFC 9991) report generation |
 | `ArcValidator` + `ArcSealer` + `ArcChain` | `Arc/` | RFC 8617 Authenticated Received Chain validation and sealing |
 
 All DNS lookups (TXT, MX, A/AAAA, PTR, MTA-STS, TLSA + DNSSEC RRSIG/DNSKEY/DS)
@@ -244,6 +244,8 @@ domain that is nobody's is refused at `RCPT` with `550 5.1.1`
   its `application/tlsrpt+gzip` (or `+json`) part is base64-decoded and gunzipped,
   the RFC 8460 §4 JSON is parsed, the raw report is stored under
   `<mailstore>/tls-reports-received/`, and a success/failure summary is logged.
+  A report without a valid DKIM signature of its sender's domain is ignored, as
+  §3 wants: anybody could have written it.
 - **REQUIRETLS** ([RFC 8689](https://www.rfc-editor.org/rfc/rfc8689)): honored on
   `MAIL FROM` and carried to enforced outbound delivery, both for mail sent
   through `MailSender` (`EMailEnvelop.RequireTls`) and for inbound mail that is
@@ -282,40 +284,46 @@ written into an `Authentication-Results` header
   cause rejection; the result is recorded and left to DMARC.
 - Outbound mail can be DKIM-signed (`rsa-sha256`, relaxed/relaxed by default).
 
-### DMARC — [RFC 7489](https://www.rfc-editor.org/rfc/rfc7489) ✅
+### DMARC — [RFC 9989](https://www.rfc-editor.org/rfc/rfc9989) ✅
 
-- The policy record is looked up on the **`From:` (RFC5322.From) domain**, with a
-  fallback to the **organizational domain** (whose `sp=` then governs sub-domains).
-  The record is fully parsed: `p`, `sp`, `adkim`, `aspf`, `pct`.
-- **Identifier alignment (§3.1) is computed.** DMARC passes when SPF **or** DKIM
+RFC 9989, [9990](https://www.rfc-editor.org/rfc/rfc9990) (aggregate reports) and
+[9991](https://www.rfc-editor.org/rfc/rfc9991) (failure reports) have replaced
+RFC 7489.
+
+- The policy record is looked up on the **`From:` (RFC5322.From) domain**, and
+  from there by the **walk up the DNS** (§4.10), which also finds the
+  organizational domain. `sp=` governs its sub-domains, `np=` those that do not
+  exist. Also read: `p`, `adkim`, `aspf`, `psd` and `t`; `pct` is gone.
+- **Identifier alignment is computed.** DMARC passes when SPF **or** DKIM
   produced a `pass` whose authenticated domain is aligned with the `From:` domain
   — relaxed (equal organizational domain, the default) or strict (`adkim=s`/
   `aspf=s`, exact match). SPF alignment uses the `MAIL FROM` domain; DKIM alignment
   uses the passing signature's `d=`.
-- On failure the applicable policy (`p`, or `sp` for a sub-domain) is enforced,
-  with `pct` sampling demoting the remainder (`reject`→`quarantine`→`none`,
-  §6.6.4). `reject` → `550`, `quarantine` → delivered with an
-  `X-DMARC-Quarantine` marker.
-- The organizational domain is derived from an **embedded Mozilla Public Suffix
-  List** snapshot (`DNSVerifications/public_suffix_list.dat`; validated against
-  all official `test_psl.txt` vectors), so multi-label suffixes like `co.uk` and
-  private suffixes like `github.io` are handled correctly.
+- On failure a message is delivered with an `X-DMARC-Quarantine` marker, under
+  `quarantine` **and under `reject`**: a receiver must not refuse a message for
+  `p=reject` alone (§7.4), as every mailing list would lose mail by it. What is
+  refused with `550` is a message whose SPF record disowns the client as well
+  (`-all`), and which no DKIM signature of its author's domain vouches for. In
+  the test mode `t=y` a policy counts one level weaker.
+- The **embedded Mozilla Public Suffix List** (`DNSVerifications/public_suffix_list.dat`;
+  validated against all official `test_psl.txt` vectors) is asked only where there
+  is no DMARC record.
 
-**Reporting (RFC 7489 §7) — opt-in (`EnableDmarcReporting`).** Off by default; a
+**Reporting — opt-in (`EnableDmarcReporting`).** Off by default; a
 receiver is not required to send reports.
 
 - **Aggregate (RUA):** every DMARC-evaluated message is counted, grouped by policy
   domain and by source IP + authentication results (`Reporting/DmarcAggregator.cs`,
   persisted to `dmarc-reports/aggregate-state.json` so counts survive a restart).
-  Once per interval (default 24 h) a report is generated as RFC 7489 Appendix-C
-  XML (`DmarcReportXml`), gzipped into a MIME message with the standard
+  Once per interval (default 24 h) a report is generated as the XML of RFC 9990
+  (`DmarcReportXml`), gzipped into a MIME message with the standard
   `receiver!domain!begin!end.xml.gz` attachment and `Report Domain: … Report-ID: …`
   subject, and enqueued through the normal outbound queue — which DKIM-signs it,
   so the report itself is DMARC-aligned.
-- **Forensic (RUF):** a separate opt-in (`EnableDmarcForensic`, privacy-sensitive).
+- **Failure (RUF):** a separate opt-in (`EnableDmarcForensic`, privacy-sensitive).
   Failing messages produce an ARF report (RFC 6591) containing the offending
   message's **headers only**, rate-limited per domain.
-- **External-destination consent (§7.1):** before sending to an `rua`/`ruf`
+- **External-destination consent (RFC 9990 §4):** before sending to an `rua`/`ruf`
   address outside the policy domain's organizational domain, a
   `<policy-domain>._report._dmarc.<dest>` `v=DMARC1` record is required, else the
   destination is skipped.
@@ -654,7 +662,7 @@ await sender.SendAsync(new EMailEnvelop(b) { Priority = 4 });   // MT-PRIORITY=4
 | 8601 | Authentication-Results | ✅ |
 | 5782 | DNS blocklists | ✅ opt-in: refuse or mark, test entries checked |
 | 7435 | Opportunistic security (TLS) | ✅ outbound cert policy |
-| 7489 | DMARC | ✅ alignment + PSL + `rua`/`ruf` report generation |
+| 9989 / 9990 / 9991 | DMARC (replace 7489) | ✅ walk up the DNS, alignment, `rua`/`ruf` report generation; `p=reject` alone refuses nothing |
 | 6591 | ARF (forensic reports) | ✅ (RUF) |
 | 2920 | PIPELINING | ✅ |
 | 8314 | Implicit TLS (port 465) | ✅ implicit-TLS submission |
@@ -683,7 +691,7 @@ TLS-RPT).
 | **Outbound TLS** | Tested against our own self-signed server: opportunistic → `Success 250`; strict → `TempFail 454`. |
 | **Implicit TLS (465)** | A real `SslStream` client handshakes from the first byte, receives the `220` greeting and `EHLO` response over TLS, and confirms `STARTTLS` is not advertised while `AUTH PLAIN/LOGIN` is; the plaintext 587 port still advertises `STARTTLS`. |
 | **PIPELINING** | A client sends `MAIL`/`RCPT`/`DATA` as one socket write (and, in a second test, the entire `EHLO`…`DATA`…body…`QUIT` session in a single write); all replies come back in order and both messages land on disk. |
-| **DMARC reporting** | Aggregator grouping/counts + JSON persistence across restart; the full send pipeline (MIME + gzip + external-dest consent) through a fake queue; the gzipped attachment is gunzipped and the RFC 7489 XML is parsed and asserted (policy, per-row counts, alignment, `header_from`, `auth_results`); ARF forensic report structure + hourly rate limit. |
+| **DMARC reporting** | Aggregator grouping/counts + JSON persistence across restart; the full send pipeline (MIME + gzip + external-dest consent) through a fake queue; the gzipped attachment is gunzipped and the RFC 9990 XML is parsed and asserted (policy, per-row counts, alignment, `header_from`, `auth_results`); ARF forensic report structure + hourly rate limit. |
 | **ARC** | Cross-validated **both directions** with Python **`dkimpy`**: dkimpy verifies our 1-hop and 2-hop sealed chains (`cv=pass`), and our validator accepts a dkimpy-sealed message. Plus self-tests: seal↔validate round-trip, 2-hop chain, body/seal tamper detection, and cv-chain enforcement. |
 | **E-mail builders & OpenPGP** | 33 tests in `HermodTests/SMTP/EMailBuilderTests.cs` (RSA key rings generated in-test). Build side: HTML/Text × attachment × PGP matrix, each built, serialized and **re-parsed** (round-trip) with signatures cryptographically verified and the multipart tree reconstructed; all five `EMailSecurity` modes (incl. `autosign`/`auto` graceful degradation); encryption round-trips that actually **decrypt** back to the plaintext; multi-recipient encryption addressing (and decrypting for) every `To`. Inbound side: `IsPgpSigned`/`IsPgpEncrypted`, `VerifyPgpSignature` (Valid / tampered→Invalid / wrong-key→NoMatchingKey / unsigned→NoSignature / a hand-assembled *foreign* serialization verified via raw bytes), `DecryptPgp`, and `DecryptAndVerifyPgp`. This work uncovered and fixed several real bugs: three MIME re-parse bugs, `EMailSecurity.encrypt` silently sending plaintext, and encrypt addressing only the first `To`. |
 | **Receipts, DSN & priority** | `MdnTests` (6): read-receipt request detection and RFC 8098 `multipart/report` generation (fields, re-parse, disposition types). `DsnTests` (13): the MAIL FROM / RCPT TO `NOTIFY`/`RET`/`ENVID`/`ORCPT` construction (only when the remote supports DSN), the sender facade threading the request onto the queued mail, and a success DSN queued back to the sender only when `NOTIFY=SUCCESS`. `PriorityTests` (13): `Importance` header emission/parse/precedence and MT-PRIORITY helpers plus an end-to-end `FileMailQueue` ordering check (enqueued `0,5,-3,9,2` → drained `9,5,2,0,-3`). |

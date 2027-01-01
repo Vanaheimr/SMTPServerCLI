@@ -189,7 +189,7 @@ the outbound queue on disk for the next start.
 | `queue show <id>` | Shows one queue entry in full: envelope, subject, attempts, remote MX and its last answer. Tab completes the id, and a unique prefix is enough. |
 | `queue flush` | Retries everything that is deferred, now. |
 | `queue remove <id>` | Drops a pending entry. No bounce is sent. |
-| `mailbox [list [<count>]]` | Shows the newest received messages (default 20). Each line has the envelope, subject and the SPF/DKIM/DMARC results, and the DNS blocklists that name the sending server. |
+| `mailbox [list [<count>]]` | Shows the newest received messages (default 20). Each line has the envelope, subject and the SPF/DKIM/DMARC results, and the DNS blocklists that name the sending server. A message with blind recipients is listed once for those in To and Cc, and once for each of them. |
 | `mailbox show <message>` | Prints a stored message (up to 200 lines). |
 | `mailbox delete <message>` | Deletes a stored message. |
 | `dns [records]` | Prints the DNS records this server needs: MX, A/AAAA, PTR, SPF, DKIM, DMARC, TLS-RPT, and DANE/TLSA when the certificate is one given with `--certificate`. The DKIM record is computed from the key the server actually signs with and is split into 255-character strings. |
