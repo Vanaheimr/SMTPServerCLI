@@ -156,7 +156,8 @@ Implemented in `SmtpAuthManager.cs` and the `*AuthHandler.cs` handlers per [RFC 
   `503`), but not across `STARTTLS`: an `AUTH` from before the upgrade is
   discarded (RFC 3207 §4.2), and the client authenticates again inside TLS.
 - Per-IP auth-attempt and connection rate limiting; a failed `AUTH` is answered
-  only after `AuthFailDelayMs` (3 s) and counts towards the per-IP limit.
+  only after `AuthFailDelayMs` (3 s) and counts towards the per-IP limit. Over IPv6
+  the limits count for the /64, which is what one client usually has.
 
 User store is a flat file (`<mailstore>/users.txt`) — SCRAM-SHA-256 credentials
 (salted PBKDF2, which also checks PLAIN/LOGIN passwords), an SHA-256 hash Hermod
